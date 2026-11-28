@@ -12,6 +12,7 @@ import numpy as np
 import threading
 import urllib.request
 import requests
+import jwt
 
 app = Flask(__name__, template_folder='templates', static_folder='static')
 app.secret_key = 'monpay_super_secret_key_yang_sangat_aman_dan_panjang'
@@ -435,5 +436,59 @@ def api_send_otp():
         print(f"Gagal kirim email: {e}")
         return jsonify({'status': 'error', 'message': f'Gagal mengirim email: {str(e)}'}), 500
 
+SSO_SECRET_KEY = os.environ.get('SSO_SECRET_KEY', 'SSO_KELOMPOK_7_KUNCI_RAHASIA_2026')
+
+@app.route('/sso-callback')
+def sso_callback():
+    token = request.args.get('token')
+    if not token:
+        return "Token SSO tidak ditemukan.", 400
+
+    try:
+        payload = jwt.decode(token, SSO_SECRET_KEY, algorithms=['HS256'])
+    except jwt.ExpiredSignatureError:
+        return "Token SSO sudah kedaluwarsa. Silakan ulangi dari portal SSO.", 401
+    except jwt.InvalidTokenError as e:
+        return f"Token SSO tidak valid: {e}", 401
+
+    conn = get_db_connection()
+    matched_user_id = None
+
+    if conn:
+        try:
+            cursor = conn.cursor(dictionary=True)
+            sso_email = payload.get('email')
+            sso_username = payload.get('username')
+
+            if sso_email:
+                cursor.execute("SELECT id FROM users WHERE email = %s LIMIT 1", (sso_email,))
+                row = cursor.fetchone()
+                if row:
+                    matched_user_id = row['id']
+
+            if not matched_user_id and sso_username:
+                cursor.execute("SELECT id FROM users WHERE username = %s LIMIT 1", (sso_username,))
+                row = cursor.fetchone()
+                if row:
+                    matched_user_id = row['id']
+
+            if not matched_user_id:
+                cursor.execute("SELECT id FROM users ORDER BY id ASC LIMIT 1")
+                row = cursor.fetchone()
+                if row:
+                    matched_user_id = row['id']
+
+            cursor.close()
+        except Error as e:
+            print(f"Error mencocokkan user SSO di Monpay: {e}")
+        finally:
+            conn.close()
+
+    session.clear()
+    session['user_id'] = matched_user_id if matched_user_id is not None else payload.get('userId')
+    session['face_verified'] = True
+    session['sso_user'] = payload.get('username') or payload.get('displayName')
+
+    return redirect(url_for('index'))
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=8080)
