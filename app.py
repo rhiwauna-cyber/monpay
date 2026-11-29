@@ -14,6 +14,7 @@ import cv2
 import numpy as np
 import requests
 import jwt
+import secrets
 
 app = Flask(__name__, template_folder='templates', static_folder='static')
 app.secret_key = 'monpay_super_secret_key_yang_sangat_aman_dan_panjang'
@@ -120,6 +121,9 @@ def render_superadmin_view():
     if not conn:
         return "Koneksi database gagal.", 500
 
+    tab_token = secrets.token_urlsafe(24)
+    session['admin_tab_token'] = tab_token
+
     cursor = conn.cursor(dictionary=True)
     settings = get_system_settings(cursor)
 
@@ -143,8 +147,31 @@ def render_superadmin_view():
         'locked_users': int(user_stats['locked_users']) if user_stats else 0,
         'total_transactions': tx_stats['total_transactions'] if tx_stats else 0
     }
-    return render_template('admin.html', stats=stats, settings=settings, users=users, logs=logs)
+    return render_template(
+        'admin.html',
+        stats=stats,
+        settings=settings,
+        users=users,
+        logs=logs,
+        admin_tab_token=tab_token
+    )
 
+
+@app.route('/api/superadmin/tab-check', methods=['POST'])
+@superadmin_required
+def superadmin_tab_check():
+    data = request.get_json(silent=True) or {}
+    client_token = data.get('tab_token')
+    server_token = session.get('admin_tab_token')
+    if not client_token or client_token != server_token:
+        return jsonify({'valid': False}), 401
+    return jsonify({'valid': True})
+
+
+@app.route('/api/superadmin/lock-session', methods=['POST'])
+def superadmin_lock_session():
+    session.clear()
+    return jsonify({'status': 'locked'})
 
 @app.before_request
 def check_maintenance_mode():
