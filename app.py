@@ -95,6 +95,15 @@ def log_security_event(username, event_type, description):
         conn.close()
 
 
+@app.before_request
+def configure_session_behavior():
+    session.permanent = False
+
+
+def get_dashboard_redirect_url():
+    return url_for('index')
+
+
 def superadmin_required(f):
     @wraps(f)
     def decorated(*args, **kwargs):
@@ -106,16 +115,42 @@ def superadmin_required(f):
     return decorated
 
 
-def get_dashboard_redirect_url():
-    if session.get('role') == 'superadmin':
-        return url_for('superadmin_dashboard')
-    return url_for('index')
+def render_superadmin_view():
+    conn = get_db_connection()
+    if not conn:
+        return "Koneksi database gagal.", 500
+
+    cursor = conn.cursor(dictionary=True)
+    settings = get_system_settings(cursor)
+
+    cursor.execute("SELECT id, username, email, role, failed_login_attempts, is_locked FROM users ORDER BY id ASC")
+    users = cursor.fetchall()
+
+    cursor.execute("SELECT COUNT(*) AS total_users, COALESCE(SUM(is_locked), 0) AS locked_users FROM users")
+    user_stats = cursor.fetchone()
+
+    cursor.execute("SELECT COUNT(*) AS total_transactions FROM transactions")
+    tx_stats = cursor.fetchone()
+
+    cursor.execute("SELECT username, event_type, description, created_at FROM security_logs ORDER BY id DESC LIMIT 15")
+    logs = cursor.fetchall()
+
+    cursor.close()
+    conn.close()
+
+    stats = {
+        'total_users': user_stats['total_users'] if user_stats else 0,
+        'locked_users': int(user_stats['locked_users']) if user_stats else 0,
+        'total_transactions': tx_stats['total_transactions'] if tx_stats else 0
+    }
+    return render_template('admin.html', stats=stats, settings=settings, users=users, logs=logs)
 
 
 @app.before_request
 def check_maintenance_mode():
     exempt_endpoints = {
         'static',
+        'configure_session_behavior',
         'maintenance_page',
         'index',
         'face_id_page',
@@ -227,7 +262,7 @@ def send_otp_email(receiver_email, otp, full_name='User'):
 def index():
     if 'user_id' in session and session.get('face_verified'):
         if session.get('role') == 'superadmin':
-            return redirect(url_for('superadmin_dashboard'))
+            return render_superadmin_view()
         return render_template('index.html')
     elif 'user_id' in session:
         return redirect(url_for('face_id_page'))
@@ -625,34 +660,7 @@ def sso_callback():
 @app.route('/superadmin')
 @superadmin_required
 def superadmin_dashboard():
-    conn = get_db_connection()
-    if not conn:
-        return "Koneksi database gagal.", 500
-
-    cursor = conn.cursor(dictionary=True)
-    settings = get_system_settings(cursor)
-
-    cursor.execute("SELECT id, username, email, role, failed_login_attempts, is_locked FROM users ORDER BY id ASC")
-    users = cursor.fetchall()
-
-    cursor.execute("SELECT COUNT(*) AS total_users, COALESCE(SUM(is_locked), 0) AS locked_users FROM users")
-    user_stats = cursor.fetchone()
-
-    cursor.execute("SELECT COUNT(*) AS total_transactions FROM transactions")
-    tx_stats = cursor.fetchone()
-
-    cursor.execute("SELECT username, event_type, description, created_at FROM security_logs ORDER BY id DESC LIMIT 15")
-    logs = cursor.fetchall()
-
-    cursor.close()
-    conn.close()
-
-    stats = {
-        'total_users': user_stats['total_users'] if user_stats else 0,
-        'locked_users': int(user_stats['locked_users']) if user_stats else 0,
-        'total_transactions': tx_stats['total_transactions'] if tx_stats else 0
-    }
-    return render_template('admin.html', stats=stats, settings=settings, users=users, logs=logs)
+    return redirect(url_for('index'))
 
 
 @app.route('/superadmin/users/<int:user_id>/unlock', methods=['POST'])
