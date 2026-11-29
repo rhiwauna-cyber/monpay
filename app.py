@@ -381,7 +381,85 @@ def login():
             log_security_event(user['username'], 'LOGIN_FAILED', f'Password salah (percobaan ke-{attempts})')
             return jsonify({'status': 'error', 'message': f'Password salah! Sisa kesempatan {sisa} kali.'}), 401
 
+@app.route('/register')
+def register_page():
+    if 'user_id' in session and session.get('face_verified'):
+        return redirect(url_for('index'))
 
+    conn = get_db_connection()
+    allow_reg = 1
+    if conn:
+        cursor = conn.cursor(dictionary=True)
+        settings = get_system_settings(cursor)
+        allow_reg = settings.get('allow_registration', 1)
+        cursor.close()
+        conn.close()
+
+    return render_template('register.html', allow_registration=allow_reg)
+
+
+@app.route('/api/register', methods=['POST'])
+def api_register():
+    data = request.get_json(silent=True) or {}
+    full_name = (data.get('full_name') or '').strip()
+    username = (data.get('username') or '').strip()
+    email = (data.get('email') or '').strip().lower()
+    password = data.get('password') or ''
+    confirm_password = data.get('confirm_password') or ''
+
+    conn = get_db_connection()
+    if not conn:
+        return jsonify({'status': 'error', 'message': 'Koneksi database gagal!'}), 500
+
+    cursor = conn.cursor(dictionary=True)
+    settings = get_system_settings(cursor)
+
+    if int(settings.get('allow_registration', 1)) != 1:
+        cursor.close()
+        conn.close()
+        return jsonify({'status': 'error', 'message': 'Pendaftaran akun baru sedang ditutup oleh Superadmin.'}), 403
+
+    if not full_name or not username or not email or not password:
+        cursor.close()
+        conn.close()
+        return jsonify({'status': 'error', 'message': 'Semua kolom wajib diisi!'}), 400
+
+    if len(password) < 6:
+        cursor.close()
+        conn.close()
+        return jsonify({'status': 'error', 'message': 'Password minimal 6 karakter!'}), 400
+
+    if password != confirm_password:
+        cursor.close()
+        conn.close()
+        return jsonify({'status': 'error', 'message': 'Konfirmasi password tidak cocok!'}), 400
+
+    cursor.execute('SELECT id FROM users WHERE username = %s OR email = %s LIMIT 1', (username, email))
+    if cursor.fetchone():
+        cursor.close()
+        conn.close()
+        return jsonify({'status': 'error', 'message': 'Username atau email sudah terdaftar!'}), 409
+
+    hashed_password = generate_password_hash(password)
+    account_number = f"88{random.randint(10000000, 99999999)}"
+
+    cursor.execute(
+        '''
+        INSERT INTO users (username, email, password, full_name, account_number, balance, role, is_locked, failed_login_attempts)
+        VALUES (%s, %s, %s, %s, %s, %s, 'user', 0, 0)
+        ''',
+        (username, email, hashed_password, full_name, account_number, 0.00)
+    )
+    conn.commit()
+    cursor.close()
+    conn.close()
+
+    log_security_event(username, 'USER_REGISTER', f'Registrasi akun baru dengan email {email}')
+
+    return jsonify({
+        'status': 'success',
+        'message': 'Registrasi berhasil! Silakan login menggunakan akun baru Anda.'
+    })
 # RUTE VERIFIKASI OTP (TAHAP 2)
 @app.route('/api/verify-otp', methods=['POST'])
 def verify_otp():
