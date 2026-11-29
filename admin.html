@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MonPay Ledger — Superadmin Dashboard</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body class="admin-body">
+  <div class="admin-shell">
+    <!-- Topbar -->
+    <header class="admin-topbar admin-fade-in">
+      <div>
+        <span class="admin-badge">SUPERADMIN CONTROL</span>
+        <h1 class="admin-title">MonPay Ledger Command Center</h1>
+        <p class="admin-subtitle">Pengawasan sistem, keamanan akun, mode pemeliharaan, dan registrasi</p>
+      </div>
+      <div class="admin-topbar-actions">
+        <a href="{{ url_for('index') }}" class="admin-btn admin-btn-ghost">Lihat User View</a>
+        <a href="{{ url_for('logout') }}" class="admin-btn admin-btn-danger">Logout</a>
+      </div>
+    </header>
+
+    <!-- Notifikasi Feedback -->
+    <div id="admin-alert" class="admin-alert admin-hidden" role="alert"></div>
+
+    <!-- Ringkasan Statistik Global -->
+    <section class="admin-stats-grid admin-fade-in">
+      <article class="admin-card admin-stat-card">
+        <span class="admin-stat-label">Total User</span>
+        <strong class="admin-stat-value">{{ stats.total_users }}</strong>
+        <span class="admin-stat-meta">Terkunci: {{ stats.locked_users }} akun</span>
+      </article>
+      <article class="admin-card admin-stat-card">
+        <span class="admin-stat-label">Total Transaksi</span>
+        <strong class="admin-stat-value">{{ stats.total_transactions }}</strong>
+        <span class="admin-stat-meta">Akumulasi seluruh sistem</span>
+      </article>
+      <article class="admin-card admin-stat-card">
+        <span class="admin-stat-label">Maintenance Mode</span>
+        <strong id="stat-maintenance" class="admin-stat-value {{ 'is-on' if settings.maintenance_mode else 'is-off' }}">
+          {{ 'AKTIF' if settings.maintenance_mode else 'NONAKTIF' }}
+        </strong>
+        <span class="admin-stat-meta">Superadmin tetap bisa akses</span>
+      </article>
+      <article class="admin-card admin-stat-card">
+        <span class="admin-stat-label">Registrasi User Baru</span>
+        <strong id="stat-registration" class="admin-stat-value {{ 'is-on' if settings.allow_registration else 'is-off' }}">
+          {{ 'DIBUKA' if settings.allow_registration else 'DITUTUP' }}
+        </strong>
+        <span class="admin-stat-meta">Kontrol akses pendaftaran</span>
+      </article>
+    </section>
+
+    <!-- Kontrol Sistem: Maintenance Mode & Registrasi -->
+    <section class="admin-grid-2 admin-fade-in">
+      <article class="admin-card">
+        <div class="admin-card-head">
+          <h2>Kontrol Maintenance &amp; Registrasi</h2>
+          <span class="admin-pill">System Switch</span>
+        </div>
+        <form id="system-settings-form" class="admin-form">
+          <div class="admin-toggle-row">
+            <div>
+              <strong>Aktifkan Maintenance Mode</strong>
+              <p class="admin-help">Arahkan user biasa ke halaman maintenance dengan pesan kustom.</p>
+            </div>
+            <label class="admin-switch">
+              <input type="checkbox" id="maintenance-toggle" name="maintenance_mode" {{ 'checked' if settings.maintenance_mode else '' }} />
+              <span class="admin-slider"></span>
+            </label>
+          </div>
+
+          <div class="admin-toggle-row">
+            <div>
+              <strong>Buka Registrasi Akun Baru</strong>
+              <p class="admin-help">Izinkan atau tahan pendaftaran pengguna baru ke sistem.</p>
+            </div>
+            <label class="admin-switch">
+              <input type="checkbox" id="registration-toggle" name="allow_registration" {{ 'checked' if settings.allow_registration else '' }} />
+              <span class="admin-slider"></span>
+            </label>
+          </div>
+
+          <div class="admin-field">
+            <label for="maintenance-message">Pesan Maintenance Kustom</label>
+            <input
+              type="text"
+              id="maintenance-message"
+              name="maintenance_message"
+              value="{{ settings.maintenance_message }}"
+              maxlength="255"
+              placeholder="Contoh: Sedang pemeliharaan rutin hingga pukul 21.00 WITA."
+              required
+            />
+          </div>
+
+          <button type="submit" class="admin-btn admin-btn-primary">Simpan Pengaturan Sistem</button>
+        </form>
+      </article>
+
+      <!-- Log Keamanan Terbaru -->
+      <article class="admin-card">
+        <div class="admin-card-head">
+          <h2>Log Keamanan Terbaru</h2>
+          <span class="admin-pill admin-pill-pink">Audit Trail</span>
+        </div>
+        <div class="admin-log-list">
+          {% if logs %}
+            {% for log in logs %}
+              <div class="admin-log-item">
+                <div class="admin-log-top">
+                  <span class="admin-log-type">{{ log.event_type }}</span>
+                  <span class="admin-log-time">{{ log.created_at }}</span>
+                </div>
+                <p class="admin-log-desc">
+                  <strong>{{ log.username or 'system' }}</strong> — {{ log.description }}
+                </p>
+              </div>
+            {% endfor %}
+          {% else %}
+            <p class="admin-empty">Belum ada catatan aktivitas keamanan.</p>
+          {% endif %}
+        </div>
+      </article>
+    </section>
+
+    <!-- Manajemen Akun User & Auto-Block -->
+    <section class="admin-card admin-fade-in">
+      <div class="admin-card-head">
+        <h2>Manajemen Akun &amp; Status Auto-Block</h2>
+        <span class="admin-pill admin-pill-green">Users Control</span>
+      </div>
+      <div class="admin-table-wrap">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Username</th>
+              <th>Email</th>
+              <th>Role</th>
+              <th>Gagal Login</th>
+              <th>Status Blokir</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for u in users %}
+              <tr data-user-id="{{ u.id }}">
+                <td>#{{ u.id }}</td>
+                <td><strong>{{ u.username }}</strong></td>
+                <td>{{ u.email or '-' }}</td>
+                <td>
+                  <span class="admin-role-tag {{ 'is-super' if u.role == 'superadmin' else '' }}">
+                    {{ u.role }}
+                  </span>
+                </td>
+                <td>{{ u.failed_login_attempts }}</td>
+                <td>
+                  {% if u.is_locked %}
+                    <span class="admin-status-badge is-locked">Terkunci</span>
+                  {% else %}
+                    <span class="admin-status-badge is-active">Normal</span>
+                  {% endif %}
+                </td>
+                <td class="admin-actions-cell">
+                  {% if u.is_locked or u.failed_login_attempts > 0 %}
+                    <button
+                      type="button"
+                      class="admin-btn admin-btn-sm admin-btn-success btn-unlock-user"
+                      data-user-id="{{ u.id }}"
+                      data-username="{{ u.username }}"
+                    >
+                      Unlock &amp; Reset
+                    </button>
+                  {% else %}
+                    <span class="admin-muted">Aman</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script src="{{ url_for('static', filename='admin_dashboard.js') }}"></script>
+</body>
+</html>

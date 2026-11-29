@@ -1,16 +1,17 @@
+from functools import wraps
+import os
 import random
+import base64
+import threading
+import urllib.request
+from datetime import datetime, timedelta
+
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for
 import mysql.connector
 from mysql.connector import Error
-from datetime import datetime, timedelta
 from werkzeug.security import generate_password_hash, check_password_hash
-
-import os
 import cv2
-import base64
 import numpy as np
-import threading
-import urllib.request
 import requests
 import jwt
 
@@ -30,9 +31,11 @@ db_config = {
     'port': int(os.environ.get('MYSQLPORT', 38481))
 }
 
+SSO_SECRET_KEY = os.environ.get('SSO_SECRET_KEY', 'SSO_KELOMPOK_7_KUNCI_RAHASIA_2026')
+
+
 def get_db_connection():
     try:
-        # Paksakan pakai host publik proxy Railway, abaikan variabel internal yang bikin hang
         connection = mysql.connector.connect(
             host='shuttle.proxy.rlwy.net',
             user=os.environ.get('MYSQLUSER', 'root'),
@@ -47,8 +50,121 @@ def get_db_connection():
         print(f"Error connecting to MySQL: {e}")
         return None
 
+
+def get_system_settings(cursor):
+    try:
+        cursor.execute(
+            "SELECT maintenance_mode, maintenance_message, allow_registration FROM system_settings WHERE id = 1"
+        )
+        row = cursor.fetchone()
+        if not row:
+            return {
+                'maintenance_mode': 0,
+                'maintenance_message': 'Sistem sedang dalam pemeliharaan. Silakan coba beberapa saat lagi.',
+                'allow_registration': 1
+            }
+        return {
+            'maintenance_mode': int(row.get('maintenance_mode', 0)),
+            'maintenance_message': row.get('maintenance_message') or 'Sistem sedang dalam pemeliharaan. Silakan coba beberapa saat lagi.',
+            'allow_registration': int(row.get('allow_registration', 1))
+        }
+    except Error as e:
+        print(f"Error membaca system_settings: {e}")
+        return {
+            'maintenance_mode': 0,
+            'maintenance_message': 'Sistem sedang dalam pemeliharaan. Silakan coba beberapa saat lagi.',
+            'allow_registration': 1
+        }
+
+
+def log_security_event(username, event_type, description):
+    conn = get_db_connection()
+    if not conn:
+        return
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT INTO security_logs (username, event_type, description) VALUES (%s, %s, %s)",
+            (username, event_type, description)
+        )
+        conn.commit()
+        cursor.close()
+    except Error as e:
+        print(f"Error mencatat security_logs: {e}")
+    finally:
+        conn.close()
+
+
+def superadmin_required(f):
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        if 'user_id' not in session or not session.get('face_verified'):
+            return redirect(url_for('index'))
+        if session.get('role') != 'superadmin':
+            return redirect(url_for('index'))
+        return f(*args, **kwargs)
+    return decorated
+
+
+def get_dashboard_redirect_url():
+    if session.get('role') == 'superadmin':
+        return url_for('superadmin_dashboard')
+    return url_for('index')
+
+
+@app.before_request
+def check_maintenance_mode():
+    exempt_endpoints = {
+        'static',
+        'maintenance_page',
+        'index',
+        'face_id_page',
+        'login',
+        'verify_otp',
+        'api_send_otp',
+        'process_face_id',
+        'logout',
+        'api_logout',
+        'sso_callback',
+        'superadmin_dashboard',
+        'superadmin_unlock_user',
+        'superadmin_update_settings'
+    }
+    if request.endpoint in exempt_endpoints or request.endpoint is None:
+        return None
+    if session.get('role') == 'superadmin':
+        return None
+
+    conn = get_db_connection()
+    if not conn:
+        return None
+
+    cursor = conn.cursor(dictionary=True)
+    settings = get_system_settings(cursor)
+    cursor.close()
+    conn.close()
+
+    if settings['maintenance_mode']:
+        if request.path.startswith('/api/') or request.is_json:
+            return jsonify({'status': 'error', 'message': settings['maintenance_message']}), 503
+        return render_template('maintenance.html', message=settings['maintenance_message']), 503
+    return None
+
+
+@app.route('/maintenance')
+def maintenance_page():
+    conn = get_db_connection()
+    message = 'Sistem sedang dalam pemeliharaan. Silakan coba beberapa saat lagi.'
+    if conn:
+        cursor = conn.cursor(dictionary=True)
+        settings = get_system_settings(cursor)
+        message = settings['maintenance_message']
+        cursor.close()
+        conn.close()
+    return render_template('maintenance.html', message=message)
+
+
 def send_otp_brevo_sync(receiver_email, otp, full_name='User'):
-    # Ambil nilai terbaru dari environment agar perubahan variabel langsung terbaca
     api_key = os.environ.get('BREVO_API_KEY') or BREVO_API_KEY
     sender = os.environ.get('SENDER_EMAIL') or SENDER_EMAIL
 
@@ -56,7 +172,6 @@ def send_otp_brevo_sync(receiver_email, otp, full_name='User'):
         print("[INFO 2FA] BREVO_API_KEY belum diset di environment.", flush=True)
         return False
 
-    # Kirim lewat HTTPS API Brevo untuk menghindari blokir port SMTP di cloud hosting
     url = "https://api.brevo.com/v3/smtp/email"
     headers = {
         "accept": "application/json",
@@ -83,7 +198,6 @@ def send_otp_brevo_sync(receiver_email, otp, full_name='User'):
     }
 
     try:
-        # Batasi timeout agar request HTTP tidak menggantung bila jaringan sedang lambat
         res = requests.post(url, json=payload, headers=headers, timeout=10)
         if res.status_code in (200, 201, 202):
             print(f"[INFO 2FA] Email OTP berhasil dikirim ke {receiver_email} via Brevo.", flush=True)
@@ -95,9 +209,9 @@ def send_otp_brevo_sync(receiver_email, otp, full_name='User'):
         print(f"[INFO 2FA] Gagal kirim email via Brevo ({e}), gunakan OTP di Deploy Logs.", flush=True)
         return False
 
+
 def send_otp_email(receiver_email, otp, full_name='User'):
     try:
-        # Jalankan pengiriman di daemon thread agar respons API ke pengguna tetap cepat
         threading.Thread(
             target=send_otp_brevo_sync,
             args=(receiver_email, otp, full_name),
@@ -108,13 +222,17 @@ def send_otp_email(receiver_email, otp, full_name='User'):
         print(f"Gagal kirim email: {e}")
         return False
 
+
 @app.route('/')
 def index():
     if 'user_id' in session and session.get('face_verified'):
+        if session.get('role') == 'superadmin':
+            return redirect(url_for('superadmin_dashboard'))
         return render_template('index.html')
     elif 'user_id' in session:
         return redirect(url_for('face_id_page'))
     return render_template('login.html')
+
 
 # --- RUTE HALAMAN FACE ID ---
 @app.route('/face-id')
@@ -123,10 +241,11 @@ def face_id_page():
         return redirect(url_for('index'))
     return render_template('face_id.html')
 
+
 # RUTE LOGIN (TAHAP 1) - BERSIH TOTAL TANPA BLOKING EKSTERNAL
 @app.route('/api/login', methods=['POST'])
 def login():
-    data = request.json
+    data = request.json or {}
     username = data.get('username')
     password = data.get('password')
 
@@ -137,15 +256,17 @@ def login():
     cursor = conn.cursor(dictionary=True)
     cursor.execute('SELECT * FROM users WHERE username = %s', (username,))
     user = cursor.fetchone()
-    
+
     if not user:
         cursor.close()
         conn.close()
+        log_security_event(username, 'LOGIN_FAILED', 'Percobaan login dengan username tidak terdaftar')
         return jsonify({'status': 'error', 'message': 'Username atau password salah!'}), 401
 
     if user.get('is_locked', 0) == 1:
         cursor.close()
         conn.close()
+        log_security_event(user['username'], 'LOGIN_BLOCKED', 'Percobaan login pada akun yang terkunci')
         return jsonify({'status': 'error', 'message': 'Akun terkunci karena 3x salah sandi!'}), 403
 
     password_matched = False
@@ -167,7 +288,6 @@ def login():
             (otp, expiry, user['id'])
         )
         conn.commit()
-
         cursor.close()
         conn.close()
 
@@ -182,12 +302,13 @@ def login():
             'username': username
         })
     else:
-        attempts = user.get('failed_login_attempts', 0) + 1
+        attempts = int(user.get('failed_login_attempts', 0)) + 1
         if attempts >= 3:
             cursor.execute('UPDATE users SET failed_login_attempts = %s, is_locked = 1 WHERE id = %s', (attempts, user['id']))
             conn.commit()
             cursor.close()
             conn.close()
+            log_security_event(user['username'], 'AUTO_BLOCK', 'Akun otomatis dikunci setelah 3x gagal login')
             return jsonify({'status': 'error', 'message': 'Akun terkunci karena 3x salah sandi.'}), 403
         else:
             cursor.execute('UPDATE users SET failed_login_attempts = %s WHERE id = %s', (attempts, user['id']))
@@ -195,7 +316,9 @@ def login():
             cursor.close()
             conn.close()
             sisa = 3 - attempts
+            log_security_event(user['username'], 'LOGIN_FAILED', f'Password salah (percobaan ke-{attempts})')
             return jsonify({'status': 'error', 'message': f'Password salah! Sisa kesempatan {sisa} kali.'}), 401
+
 
 # RUTE VERIFIKASI OTP (TAHAP 2)
 @app.route('/api/verify-otp', methods=['POST'])
@@ -224,10 +347,11 @@ def verify_otp():
             cursor.close()
             conn.close()
 
-            # Set sesi login, tapi belum diverifikasi face ID (mengarahkan ke /face-id)
             session['user_id'] = user['id']
-            session['face_verified'] = False 
-            
+            session['username'] = user['username']
+            session['role'] = user.get('role') or 'user'
+            session['face_verified'] = False
+
             return jsonify({'status': 'success', 'message': 'OTP Berhasil! Lanjutkan ke Face ID.'})
         else:
             cursor.close()
@@ -238,10 +362,18 @@ def verify_otp():
         conn.close()
         return jsonify({'status': 'error', 'message': 'Kode OTP salah!'}), 400
 
-@app.route('/api/logout', methods=['POST'])
+
+@app.route('/logout')
 def logout():
     session.clear()
+    return redirect(url_for('index'))
+
+
+@app.route('/api/logout', methods=['POST'])
+def api_logout():
+    session.clear()
     return jsonify({'status': 'success'})
+
 
 @app.route('/api/user-data', methods=['GET'])
 def get_user_data():
@@ -274,12 +406,13 @@ def get_user_data():
         'transactions': transactions
     })
 
+
 @app.route('/api/transaction', methods=['POST'])
 def process_transaction():
     if 'user_id' not in session or not session.get('face_verified'):
         return jsonify({'status': 'error', 'message': 'Unauthorized'}), 401
 
-    data = request.json
+    data = request.json or {}
     tx_type = data.get('type')
     title = data.get('title')
     recipient = data.get('recipient')
@@ -319,6 +452,7 @@ def process_transaction():
         'new_balance': new_balance
     })
 
+
 # --- AUTO-DOWNLOAD & LOAD CASCADE DETECTOR ---
 FACE_DIR = 'face_data'
 if not os.path.exists(FACE_DIR):
@@ -334,11 +468,13 @@ if not os.path.exists(cascade_path):
 
 face_cascade = cv2.CascadeClassifier(cascade_path)
 
+
 def decode_base64_image(data_url):
     header, encoded = data_url.split(",", 1)
     img_bytes = base64.b64decode(encoded)
     np_arr = np.frombuffer(img_bytes, np.uint8)
     return cv2.imdecode(np_arr, cv2.IMREAD_GRAYSCALE)
+
 
 @app.route('/process-face-id', methods=['POST'])
 def process_face_id():
@@ -347,9 +483,9 @@ def process_face_id():
 
     user_id = str(session['user_id'])
     model_path = os.path.join(FACE_DIR, f'model_{user_id}.yml')
-    
-    data = request.get_json()
-    action = data.get('action') # 'register' atau 'verify'
+
+    data = request.get_json() or {}
+    action = data.get('action')
     image_data = data.get('image')
 
     if not image_data:
@@ -361,44 +497,42 @@ def process_face_id():
     if len(faces) == 0:
         return jsonify({'success': False, 'message': 'Wajah tidak terdeteksi! Posisikan wajah jelas di depan kamera.'})
 
-    # Ambil area wajah terbesar yang terdeteksi
     (x, y, w, h) = faces[0]
     face_roi = cv2.resize(gray_img[y:y+h, x:x+w], (200, 200))
 
     recognizer = cv2.face.LBPHFaceRecognizer_create()
 
-    # MODE 1: DAFTARKAN WAJAH LU PERTAMA KALI
     if action == 'register' or not os.path.exists(model_path):
-        # Latih model khusus dengan wajah lu saat ini
         recognizer.train([face_roi], np.array([int(user_id)]))
         recognizer.save(model_path)
         session['face_verified'] = True
+        log_security_event(session.get('username'), 'FACE_ID_REGISTER', 'Mendaftarkan data biometrik Face ID')
         return jsonify({
-            'success': True, 
+            'success': True,
             'message': 'Wajah berhasil didaftarkan sebagai kunci biometrik!',
-            'redirect': url_for('index')
+            'redirect': get_dashboard_redirect_url()
         })
 
-    # MODE 2: VERIFIKASI WAJAH (MENCOCOKKAN DENGAN WAJAH LU)
     recognizer.read(model_path)
     label, confidence = recognizer.predict(face_roi)
 
-    # Di LBPH OpenCV, makin KECIL angka confidence = makin MIRIP.
-    # Batas aman biasanya di bawah 65 - 75. Kalau muka orang lain, angkanya bakal di atas 85-100+.
     print(f"[DEBUG FACE ID] User: {user_id} | Confidence Score: {confidence}")
 
     if confidence < 70:
         session['face_verified'] = True
+        log_security_event(session.get('username'), 'LOGIN_SUCCESS', f'Login penuh berhasil via OTP & Face ID (role={session.get("role", "user")})')
         return jsonify({
-            'success': True, 
+            'success': True,
             'message': f'Wajah dikenali! (Skor kemiripan: {round(100 - confidence, 1)}%)',
-            'redirect': url_for('index')
+            'redirect': get_dashboard_redirect_url()
         })
     else:
+        log_security_event(session.get('username'), 'FACE_ID_FAILED', f'Verifikasi wajah gagal (confidence={round(confidence, 1)})')
         return jsonify({
-            'success': False, 
+            'success': False,
             'message': 'AKSES DITOLAK! Wajah tidak cocok dengan pemilik akun ini.'
         })
+
 
 # --- RUTE KIRIM OTP KE EMAIL ---
 @app.route('/api/send-otp', methods=['POST'])
@@ -436,7 +570,6 @@ def api_send_otp():
         print(f"Gagal kirim email: {e}")
         return jsonify({'status': 'error', 'message': f'Gagal mengirim email: {str(e)}'}), 500
 
-SSO_SECRET_KEY = os.environ.get('SSO_SECRET_KEY', 'SSO_KELOMPOK_7_KUNCI_RAHASIA_2026')
 
 @app.route('/sso-callback')
 def sso_callback():
@@ -452,7 +585,7 @@ def sso_callback():
         return f"Token SSO tidak valid: {e}", 401
 
     conn = get_db_connection()
-    matched_user_id = None
+    matched_user = None
 
     if conn:
         try:
@@ -461,22 +594,16 @@ def sso_callback():
             sso_username = payload.get('username')
 
             if sso_email:
-                cursor.execute("SELECT id FROM users WHERE email = %s LIMIT 1", (sso_email,))
-                row = cursor.fetchone()
-                if row:
-                    matched_user_id = row['id']
+                cursor.execute("SELECT id, username, role FROM users WHERE email = %s LIMIT 1", (sso_email,))
+                matched_user = cursor.fetchone()
 
-            if not matched_user_id and sso_username:
-                cursor.execute("SELECT id FROM users WHERE username = %s LIMIT 1", (sso_username,))
-                row = cursor.fetchone()
-                if row:
-                    matched_user_id = row['id']
+            if not matched_user and sso_username:
+                cursor.execute("SELECT id, username, role FROM users WHERE username = %s LIMIT 1", (sso_username,))
+                matched_user = cursor.fetchone()
 
-            if not matched_user_id:
-                cursor.execute("SELECT id FROM users ORDER BY id ASC LIMIT 1")
-                row = cursor.fetchone()
-                if row:
-                    matched_user_id = row['id']
+            if not matched_user:
+                cursor.execute("SELECT id, username, role FROM users ORDER BY id ASC LIMIT 1")
+                matched_user = cursor.fetchone()
 
             cursor.close()
         except Error as e:
@@ -485,10 +612,115 @@ def sso_callback():
             conn.close()
 
     session.clear()
-    session['user_id'] = matched_user_id if matched_user_id is not None else payload.get('userId')
+    session['user_id'] = matched_user['id'] if matched_user else payload.get('userId')
+    session['username'] = matched_user['username'] if matched_user else (payload.get('username') or payload.get('displayName'))
+    session['role'] = (matched_user.get('role') if matched_user else None) or 'user'
     session['face_verified'] = True
     session['sso_user'] = payload.get('username') or payload.get('displayName')
 
-    return redirect(url_for('index'))
+    return redirect(get_dashboard_redirect_url())
+
+
+# --- RUTE SUPERADMIN DASHBOARD & KONTROL SISTEM ---
+@app.route('/superadmin')
+@superadmin_required
+def superadmin_dashboard():
+    conn = get_db_connection()
+    if not conn:
+        return "Koneksi database gagal.", 500
+
+    cursor = conn.cursor(dictionary=True)
+    settings = get_system_settings(cursor)
+
+    cursor.execute("SELECT id, username, email, role, failed_login_attempts, is_locked FROM users ORDER BY id ASC")
+    users = cursor.fetchall()
+
+    cursor.execute("SELECT COUNT(*) AS total_users, COALESCE(SUM(is_locked), 0) AS locked_users FROM users")
+    user_stats = cursor.fetchone()
+
+    cursor.execute("SELECT COUNT(*) AS total_transactions FROM transactions")
+    tx_stats = cursor.fetchone()
+
+    cursor.execute("SELECT username, event_type, description, created_at FROM security_logs ORDER BY id DESC LIMIT 15")
+    logs = cursor.fetchall()
+
+    cursor.close()
+    conn.close()
+
+    stats = {
+        'total_users': user_stats['total_users'] if user_stats else 0,
+        'locked_users': int(user_stats['locked_users']) if user_stats else 0,
+        'total_transactions': tx_stats['total_transactions'] if tx_stats else 0
+    }
+    return render_template('admin.html', stats=stats, settings=settings, users=users, logs=logs)
+
+
+@app.route('/superadmin/users/<int:user_id>/unlock', methods=['POST'])
+@superadmin_required
+def superadmin_unlock_user(user_id):
+    conn = get_db_connection()
+    if not conn:
+        return jsonify({'ok': False, 'message': 'Koneksi database gagal.'}), 500
+
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute("SELECT username FROM users WHERE id = %s", (user_id,))
+    target = cursor.fetchone()
+    if not target:
+        cursor.close()
+        conn.close()
+        return jsonify({'ok': False, 'message': 'User tidak ditemukan.'}), 404
+
+    cursor.execute(
+        "UPDATE users SET is_locked = 0, failed_login_attempts = 0 WHERE id = %s",
+        (user_id,)
+    )
+    conn.commit()
+    cursor.close()
+    conn.close()
+
+    log_security_event(
+        session.get('username'),
+        'UNLOCK_USER',
+        f"Membuka blokir dan mereset gagal login akun {target['username']}"
+    )
+    return jsonify({'ok': True})
+
+
+@app.route('/superadmin/settings', methods=['POST'])
+@superadmin_required
+def superadmin_update_settings():
+    payload = request.get_json(silent=True) or {}
+    maintenance_mode = 1 if int(payload.get('maintenance_mode', 0)) == 1 else 0
+    allow_registration = 1 if int(payload.get('allow_registration', 1)) == 1 else 0
+    maintenance_message = (payload.get('maintenance_message') or '').strip()
+
+    if not maintenance_message:
+        return jsonify({'ok': False, 'message': 'Pesan maintenance tidak boleh kosong.'}), 400
+
+    conn = get_db_connection()
+    if not conn:
+        return jsonify({'ok': False, 'message': 'Koneksi database gagal.'}), 500
+
+    cursor = conn.cursor()
+    cursor.execute(
+        """
+        UPDATE system_settings
+        SET maintenance_mode = %s, maintenance_message = %s, allow_registration = %s
+        WHERE id = 1
+        """,
+        (maintenance_mode, maintenance_message, allow_registration)
+    )
+    conn.commit()
+    cursor.close()
+    conn.close()
+
+    log_security_event(
+        session.get('username'),
+        'SYSTEM_SETTINGS',
+        f"Update maintenance_mode={maintenance_mode}, allow_registration={allow_registration}"
+    )
+    return jsonify({'ok': True})
+
+
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=8080)

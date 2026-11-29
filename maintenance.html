@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MonPay Ledger — Dalam Pemeliharaan</title>
+    <link
+      rel="stylesheet"
+      href="{{ url_for('static', filename='style.css') }}"
+    />
+  </head>
+  <body class="admin-body maintenance-center">
+    <div class="admin-card maintenance-card admin-fade-in">
+      <span class="admin-badge">MAINTENANCE MODE</span>
+      <h1 class="admin-title">Sistem Sedang Dalam Pemeliharaan</h1>
+      <p class="maintenance-msg">{{ message }}</p>
+      <div class="admin-topbar-actions">
+        <a href="{{ url_for('login') }}" class="admin-btn admin-btn-primary"
+          >Login Superadmin</a
+        >
+      </div>
+    </div>
+  </body>
+</html>
