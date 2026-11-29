@@ -4,7 +4,75 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>MonPay Ledger - Login & 2FA</title>
-    <link rel="stylesheet" href="/static/css/style.css" />
+    <link
+      rel="stylesheet"
+      href="{{ url_for('static', filename='css/style.css') }}"
+    />
+    <style>
+      .login-password-field {
+        position: relative;
+        display: flex;
+        align-items: center;
+      }
+
+      .login-password-field input {
+        width: 100%;
+        padding-right: 42px;
+      }
+
+      .login-toggle-eye {
+        position: absolute;
+        right: 8px;
+        background: transparent;
+        border: none;
+        color: #94a3b8;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 6px;
+        border-radius: 8px;
+        transition:
+          color 0.2s ease,
+          background-color 0.2s ease,
+          transform 0.15s ease;
+      }
+
+      .login-toggle-eye:hover {
+        color: #38bdf8;
+        background: rgba(56, 189, 248, 0.12);
+      }
+
+      .login-toggle-eye:active {
+        transform: scale(0.95);
+      }
+
+      .login-register-hint {
+        text-align: center;
+        margin-top: 16px;
+        font-size: 0.88rem;
+        color: #94a3b8;
+      }
+
+      .login-register-hint a {
+        color: #38bdf8;
+        text-decoration: none;
+        font-weight: 600;
+        transition: color 0.2s ease;
+      }
+
+      .login-register-hint a:hover {
+        color: #f472b6;
+      }
+
+      .login-error-msg {
+        color: #f472b6;
+        margin-top: 10px;
+        font-size: 0.88rem;
+        text-align: center;
+        display: none;
+      }
+    </style>
   </head>
   <body class="login-body">
     <div class="login-card">
@@ -26,36 +94,69 @@
 
         <div class="form-group">
           <label for="password">Password</label>
-          <input
-            type="password"
-            id="password"
-            placeholder="Masukkan password"
-            required
-          />
+          <div class="login-password-field">
+            <input
+              type="password"
+              id="password"
+              placeholder="Masukkan password"
+              required
+            />
+            <button
+              type="button"
+              class="login-toggle-eye"
+              data-target="password"
+              aria-label="Tampilkan atau sembunyikan password"
+              title="Lihat / Sembunyikan Password"
+            >
+              <svg
+                class="eye-open"
+                width="19"
+                height="19"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+              <svg
+                class="eye-closed"
+                style="display: none"
+                width="19"
+                height="19"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path
+                  d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"
+                ></path>
+                <path
+                  d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"
+                ></path>
+                <line x1="1" y1="1" x2="23" y2="23"></line>
+              </svg>
+            </button>
+          </div>
         </div>
 
         <button type="submit" class="btn-login">Masuk ke Sistem</button>
-        <p
-          style="
-            text-align: center;
-            margin-top: 16px;
-            font-size: 0.88rem;
-            color: #94a3b8;
-          "
-        >
+        <p class="login-register-hint">
           Belum punya akun?
-          <a
-            href="{{ url_for('register_page') }}"
-            style="color: #38bdf8; text-decoration: none; font-weight: 600"
-            >Daftar Sekarang</a
-          >
+          <a href="{{ url_for('register_page') }}">Daftar Sekarang</a>
         </p>
       </form>
 
       <!-- FORM TAHAP 2: 2FA OTP (MUNCUL OTOMATIS PAS PASSWORD BENAR) -->
       <form id="otpForm" style="display: none; margin-top: 20px">
         <div class="form-group">
-          <label for="otpInput">Kode OTP (Cek Terminal VS Code)</label>
+          <label for="otpInput">Kode OTP (Cek Email / Terminal)</label>
           <input
             type="text"
             id="otpInput"
@@ -73,10 +174,28 @@
         </button>
       </form>
 
-      <p id="error-msg" style="color: red; margin-top: 10px; display: none"></p>
+      <p id="error-msg" class="login-error-msg"></p>
     </div>
 
     <script>
+      document.querySelectorAll(".login-toggle-eye").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const inputId = btn.getAttribute("data-target");
+          const inputEl = document.getElementById(inputId);
+          if (!inputEl) return;
+
+          const isHidden = inputEl.type === "password";
+          inputEl.type = isHidden ? "text" : "password";
+
+          const eyeOpen = btn.querySelector(".eye-open");
+          const eyeClosed = btn.querySelector(".eye-closed");
+          if (eyeOpen && eyeClosed) {
+            eyeOpen.style.display = isHidden ? "none" : "inline";
+            eyeClosed.style.display = isHidden ? "inline" : "none";
+          }
+        });
+      });
+
       let currentUsername = "";
 
       // Handle Form Login (Tahap 1)
