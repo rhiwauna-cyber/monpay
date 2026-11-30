@@ -718,7 +718,7 @@ def sso_callback():
         return "Token SSO tidak ditemukan.", 400
 
     try:
-        payload = jwt.decode(token, SSO_SECRET_KEY, algorithms=['HS256'])
+        payload = jwt.decode(token, SSO_SECRET_KEY, algorithms=['HS256'], leeway=15)
     except jwt.ExpiredSignatureError:
         return "Token SSO sudah kedaluwarsa. Silakan ulangi dari portal SSO.", 401
     except jwt.InvalidTokenError as e:
