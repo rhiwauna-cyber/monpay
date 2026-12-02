@@ -1209,3 +1209,191 @@ body {
   display: none;
   animation: mpFormFade 0.25s ease;
 }
+/* =========================================
+   MONPAY USER DASHBOARD ENHANCEMENTS
+   ========================================= */
+@keyframes mpDashFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.tab-page:not(.hidden) {
+  animation: mpDashFadeUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.main-content {
+  background:
+    radial-gradient(
+      circle at 88% 8%,
+      rgba(56, 189, 248, 0.12),
+      transparent 36%
+    ),
+    radial-gradient(
+      circle at 12% 92%,
+      rgba(244, 114, 182, 0.1),
+      transparent 38%
+    ),
+    var(--bg-dark);
+}
+
+.sidebar {
+  background: linear-gradient(
+    180deg,
+    rgba(20, 30, 48, 0.96) 0%,
+    rgba(13, 21, 36, 0.98) 100%
+  );
+  border-right: 1px solid rgba(56, 189, 248, 0.16);
+}
+
+.menu-item {
+  position: relative;
+  border: 1px solid transparent;
+  transition:
+    transform 0.18s ease,
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.menu-item:hover {
+  transform: translateX(3px);
+  background: rgba(56, 189, 248, 0.09);
+  color: #38bdf8;
+}
+
+.menu-item.active {
+  background: linear-gradient(
+    90deg,
+    rgba(56, 189, 248, 0.18),
+    rgba(244, 114, 182, 0.09)
+  );
+  border-color: rgba(56, 189, 248, 0.32);
+  color: #7dd3fc;
+  box-shadow: 0 6px 18px rgba(2, 6, 23, 0.35);
+}
+
+.top-header {
+  padding: 18px 22px;
+  border-radius: 16px;
+  background: rgba(20, 30, 48, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.user-badge {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(0, 230, 118, 0.1);
+  border: 1px solid rgba(0, 230, 118, 0.45);
+  box-shadow: 0 0 18px rgba(0, 230, 118, 0.12);
+}
+
+.status-dot {
+  animation: mpDashPulse 2.2s ease-in-out infinite;
+}
+
+@keyframes mpDashPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.3);
+    opacity: 0.65;
+  }
+}
+
+.card,
+.chart-card,
+.form-card {
+  border-radius: 16px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  transition:
+    transform 0.22s ease,
+    border-color 0.22s ease,
+    box-shadow 0.22s ease;
+}
+
+.card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(56, 189, 248, 0.35);
+  box-shadow: 0 14px 28px rgba(2, 6, 23, 0.38);
+}
+
+.balance-card {
+  background:
+    radial-gradient(
+      circle at top right,
+      rgba(244, 114, 182, 0.14),
+      transparent 48%
+    ),
+    linear-gradient(135deg, #152640 0%, #0d1829 100%);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+}
+
+.balance-card h2 {
+  background: linear-gradient(90deg, #38bdf8, #f472b6);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.stat-group p {
+  margin-top: 4px;
+  font-size: 1.08rem;
+  font-weight: 700;
+}
+
+.input-group input:focus,
+.input-group select:focus {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
+}
+
+.btn-primary {
+  background: linear-gradient(90deg, #0284c7, #38bdf8);
+  color: #06101d;
+  font-weight: 700;
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.2s ease,
+    filter 0.2s ease;
+}
+
+.btn-primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(56, 189, 248, 0.28);
+  filter: brightness(1.05);
+}
+
+.data-table tbody tr {
+  transition: background-color 0.18s ease;
+}
+
+.data-table tbody tr:hover {
+  background: rgba(56, 189, 248, 0.06);
+}
+
+@media (max-width: 820px) {
+  .sidebar {
+    position: static;
+    width: 100%;
+    height: auto;
+    padding: 20px;
+  }
+
+  .main-content {
+    margin-left: 0;
+    padding: 22px 16px;
+  }
+
+  .cards-grid {
+    grid-template-columns: 1fr;
+  }
+}
