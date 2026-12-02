@@ -907,3 +907,305 @@ body {
   line-height: 1.6;
   margin: 14px 0 22px;
 }
+/* =========================================
+   MONPAY LOGIN & 2FA ENHANCEMENTS
+   ========================================= */
+.mp-login-page {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(
+      circle at 15% 15%,
+      rgba(56, 189, 248, 0.16),
+      transparent 42%
+    ),
+    radial-gradient(
+      circle at 85% 85%,
+      rgba(244, 114, 182, 0.15),
+      transparent 42%
+    ),
+    #091120;
+}
+
+.mp-login-ambient {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.mp-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(56px);
+  opacity: 0.45;
+  animation: mpFloatOrb 8s ease-in-out infinite alternate;
+}
+
+.mp-orb-sky {
+  width: 260px;
+  height: 260px;
+  top: 8%;
+  left: 12%;
+  background: rgba(56, 189, 248, 0.35);
+}
+
+.mp-orb-pink {
+  width: 240px;
+  height: 240px;
+  bottom: 10%;
+  right: 12%;
+  background: rgba(244, 114, 182, 0.32);
+  animation-delay: 2s;
+}
+
+@keyframes mpFloatOrb {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(14px, -18px, 0) scale(1.06);
+  }
+}
+
+.mp-login-card {
+  position: relative;
+  z-index: 1;
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  box-shadow:
+    0 24px 60px rgba(2, 6, 23, 0.65),
+    0 0 0 1px rgba(255, 255, 255, 0.03) inset;
+  animation: mpCardEnter 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.mp-login-card:hover {
+  border-color: rgba(56, 189, 248, 0.42);
+}
+
+@keyframes mpCardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.mp-login-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  margin-bottom: 12px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #bae6fd;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+}
+
+.mp-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.85);
+  animation: mpPulseDot 2s ease-in-out infinite;
+}
+
+@keyframes mpPulseDot {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.3);
+    opacity: 0.65;
+  }
+}
+
+.mp-login-subtitle {
+  color: #94a3b8;
+  margin-bottom: 20px;
+}
+
+.mp-auth-form {
+  animation: mpFormFade 0.3s ease;
+}
+
+@keyframes mpFormFade {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.mp-form-group input {
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.mp-form-group input:focus {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
+}
+
+.login-password-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.login-password-field input {
+  width: 100%;
+  padding-right: 42px;
+}
+
+.login-toggle-eye {
+  position: absolute;
+  right: 8px;
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  border-radius: 8px;
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease,
+    transform 0.15s ease;
+}
+
+.login-toggle-eye:hover {
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.login-toggle-eye:active {
+  transform: scale(0.94);
+}
+
+.mp-btn-primary {
+  background: linear-gradient(135deg, #0284c7, #38bdf8);
+  color: #06101d;
+  font-weight: 700;
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.2s ease,
+    filter 0.2s ease;
+}
+
+.mp-btn-primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(56, 189, 248, 0.28);
+  filter: brightness(1.04);
+}
+
+.mp-btn-primary:disabled,
+.mp-btn-otp:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.mp-otp-banner {
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: #fbcfe8;
+  background: rgba(244, 114, 182, 0.12);
+  border: 1px solid rgba(244, 114, 182, 0.3);
+}
+
+.mp-otp-input {
+  letter-spacing: 0.24em;
+  font-weight: 700;
+  text-align: center;
+}
+
+.mp-btn-otp {
+  background: linear-gradient(135deg, #16a34a, #22c55e);
+  color: #ffffff;
+  font-weight: 700;
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.2s ease,
+    filter 0.2s ease;
+}
+
+.mp-btn-otp:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(34, 197, 94, 0.28);
+  filter: brightness(1.04);
+}
+
+.mp-btn-secondary {
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.mp-btn-secondary:hover {
+  border-color: #f472b6;
+  color: #f472b6;
+  background: rgba(244, 114, 182, 0.08);
+}
+
+.login-register-hint {
+  text-align: center;
+  margin-top: 16px;
+  font-size: 0.88rem;
+  color: #94a3b8;
+}
+
+.login-register-hint a {
+  color: #38bdf8;
+  text-decoration: none;
+  font-weight: 600;
+  transition: color 0.2s ease;
+}
+
+.login-register-hint a:hover {
+  color: #f472b6;
+}
+
+.login-error-msg {
+  color: #f472b6;
+  background: rgba(244, 114, 182, 0.1);
+  border: 1px solid rgba(244, 114, 182, 0.3);
+  border-radius: 10px;
+  padding: 9px 12px;
+  margin-top: 12px;
+  font-size: 0.86rem;
+  text-align: center;
+  display: none;
+  animation: mpFormFade 0.25s ease;
+}
