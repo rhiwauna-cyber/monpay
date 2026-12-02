@@ -8,80 +8,27 @@
       rel="stylesheet"
       href="{{ url_for('static', filename='css/style.css') }}"
     />
-    <style>
-      .login-password-field {
-        position: relative;
-        display: flex;
-        align-items: center;
-      }
-
-      .login-password-field input {
-        width: 100%;
-        padding-right: 42px;
-      }
-
-      .login-toggle-eye {
-        position: absolute;
-        right: 8px;
-        background: transparent;
-        border: none;
-        color: #94a3b8;
-        cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        padding: 6px;
-        border-radius: 8px;
-        transition:
-          color 0.2s ease,
-          background-color 0.2s ease,
-          transform 0.15s ease;
-      }
-
-      .login-toggle-eye:hover {
-        color: #38bdf8;
-        background: rgba(56, 189, 248, 0.12);
-      }
-
-      .login-toggle-eye:active {
-        transform: scale(0.95);
-      }
-
-      .login-register-hint {
-        text-align: center;
-        margin-top: 16px;
-        font-size: 0.88rem;
-        color: #94a3b8;
-      }
-
-      .login-register-hint a {
-        color: #38bdf8;
-        text-decoration: none;
-        font-weight: 600;
-        transition: color 0.2s ease;
-      }
-
-      .login-register-hint a:hover {
-        color: #f472b6;
-      }
-
-      .login-error-msg {
-        color: #f472b6;
-        margin-top: 10px;
-        font-size: 0.88rem;
-        text-align: center;
-        display: none;
-      }
-    </style>
   </head>
-  <body class="login-body">
-    <div class="login-card">
+  <body class="login-body mp-login-page">
+    <div class="mp-login-ambient" aria-hidden="true">
+      <span class="mp-orb mp-orb-sky"></span>
+      <span class="mp-orb mp-orb-pink"></span>
+    </div>
+
+    <div class="login-card mp-login-card">
+      <div class="mp-login-badge">
+        <span class="mp-status-dot"></span>
+        <span>2FA &amp; Biometric Protected</span>
+      </div>
+
       <h2>MonPay Ledger</h2>
-      <p>Sistem Informasi & Manajemen Transaksi</p>
+      <p class="mp-login-subtitle">
+        Sistem Informasi &amp; Manajemen Transaksi
+      </p>
 
       <!-- FORM TAHAP 1: LOGIN -->
-      <form id="loginForm">
-        <div class="form-group">
+      <form id="loginForm" class="mp-auth-form">
+        <div class="form-group mp-form-group">
           <label for="username">Username</label>
           <input
             type="text"
@@ -92,7 +39,7 @@
           />
         </div>
 
-        <div class="form-group">
+        <div class="form-group mp-form-group">
           <label for="password">Password</label>
           <div class="login-password-field">
             <input
@@ -146,7 +93,10 @@
           </div>
         </div>
 
-        <button type="submit" class="btn-login">Masuk ke Sistem</button>
+        <button type="submit" class="btn-login mp-btn-primary">
+          Masuk ke Sistem
+        </button>
+
         <p class="login-register-hint">
           Belum punya akun?
           <a href="{{ url_for('register_page') }}">Daftar Sekarang</a>
@@ -154,23 +104,26 @@
       </form>
 
       <!-- FORM TAHAP 2: 2FA OTP (MUNCUL OTOMATIS PAS PASSWORD BENAR) -->
-      <form id="otpForm" style="display: none; margin-top: 20px">
-        <div class="form-group">
+      <form id="otpForm" class="mp-auth-form mp-otp-form" style="display: none">
+        <div class="mp-otp-banner">
+          Password terverifikasi. Cek inbox Gmail atau terminal untuk kode OTP.
+        </div>
+        <div class="form-group mp-form-group">
           <label for="otpInput">Kode OTP (Cek Email / Terminal)</label>
           <input
             type="text"
             id="otpInput"
+            class="mp-otp-input"
             placeholder="Masukkan 6 digit OTP"
             maxlength="6"
             required
           />
         </div>
-        <button
-          type="submit"
-          class="btn-login"
-          style="background-color: #28a745"
-        >
+        <button type="submit" class="btn-login mp-btn-otp">
           Verifikasi OTP 2FA
+        </button>
+        <button type="button" id="backToLoginBtn" class="mp-btn-secondary">
+          Kembali ke Login
         </button>
       </form>
 
@@ -197,62 +150,99 @@
       });
 
       let currentUsername = "";
+      const loginForm = document.getElementById("loginForm");
+      const otpForm = document.getElementById("otpForm");
+      const errMsg = document.getElementById("error-msg");
+
+      function showError(message) {
+        errMsg.textContent = message;
+        errMsg.style.display = "block";
+      }
+
+      function hideError() {
+        errMsg.textContent = "";
+        errMsg.style.display = "none";
+      }
 
       // Handle Form Login (Tahap 1)
-      document
-        .getElementById("loginForm")
-        .addEventListener("submit", function (e) {
-          e.preventDefault();
-          const username = document.getElementById("username").value;
-          const password = document.getElementById("password").value;
-          const errMsg = document.getElementById("error-msg");
-          errMsg.style.display = "none";
+      loginForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        const username = document.getElementById("username").value.trim();
+        const password = document.getElementById("password").value;
+        const submitBtn = loginForm.querySelector("button[type='submit']");
 
-          fetch("/api/login", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ username, password }),
+        hideError();
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Memeriksa...";
+
+        fetch("/api/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password }),
+        })
+          .then((res) => res.json())
+          .then((data) => {
+            if (data.status === "require_otp") {
+              currentUsername = data.username;
+              loginForm.style.display = "none";
+              otpForm.style.display = "block";
+              document.getElementById("otpInput").focus();
+              alert("Password Benar! Masukkan kode OTP 2FA.");
+            } else if (data.status === "error") {
+              showError(data.message);
+            }
           })
-            .then((res) => res.json())
-            .then((data) => {
-              if (data.status === "require_otp") {
-                currentUsername = data.username;
-                // Sembunyikan form login, munculkan form OTP
-                document.getElementById("loginForm").style.display = "none";
-                document.getElementById("otpForm").style.display = "block";
-                alert("Password Benar! Masukkan kode OTP 2FA.");
-              } else if (data.status === "error") {
-                errMsg.textContent = data.message;
-                errMsg.style.display = "block";
-              }
-            });
+          .catch(() => {
+            showError("Gagal terhubung ke server. Coba lagi.");
+          })
+          .finally(() => {
+            submitBtn.disabled = false;
+            submitBtn.textContent = "Masuk ke Sistem";
+          });
+      });
+
+      // Tombol kembali ke form login
+      document
+        .getElementById("backToLoginBtn")
+        .addEventListener("click", function () {
+          otpForm.style.display = "none";
+          loginForm.style.display = "block";
+          document.getElementById("otpInput").value = "";
+          hideError();
         });
 
       // Handle Form OTP (Tahap 2)
-      document
-        .getElementById("otpForm")
-        .addEventListener("submit", function (e) {
-          e.preventDefault();
-          const otp = document.getElementById("otpInput").value;
-          const errMsg = document.getElementById("error-msg");
-          errMsg.style.display = "none";
+      otpForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        const otp = document.getElementById("otpInput").value.trim();
+        const otpBtn = otpForm.querySelector("button[type='submit']");
 
-          fetch("/api/verify-otp", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ username: currentUsername, otp: otp }),
+        hideError();
+        otpBtn.disabled = true;
+        otpBtn.textContent = "Memverifikasi...";
+
+        fetch("/api/verify-otp", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username: currentUsername, otp: otp }),
+        })
+          .then((res) => res.json())
+          .then((data) => {
+            if (data.status === "success") {
+              // DIARAHKAN KE HALAMAN FACE ID TERLEBIH DAHULU SEBELUM MASUK DASHBOARD
+              window.location.href = "/face-id";
+            } else {
+              showError(data.message);
+            }
           })
-            .then((res) => res.json())
-            .then((data) => {
-              if (data.status === "success") {
-                // DIARAHKAN KE HALAMAN FACE ID TERLEBIH DAHULU SEBELUM MASUK DASHBOARD
-                window.location.href = "/face-id";
-              } else {
-                errMsg.textContent = data.message;
-                errMsg.style.display = "block";
-              }
-            });
-        });
+          .catch(() => {
+            showError("Gagal memverifikasi OTP. Coba lagi.");
+          })
+          .finally(() => {
+            otpBtn.disabled = false;
+            otpBtn.textContent = "Verifikasi OTP 2FA";
+          });
+      });
     </script>
   </body>
 </html>
