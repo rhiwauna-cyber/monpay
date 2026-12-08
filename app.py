@@ -23,7 +23,30 @@ app.config.update(
     SESSION_COOKIE_SAMESITE='Lax',
     SESSION_COOKIE_SECURE=bool(os.environ.get('RAILWAY_ENVIRONMENT') or os.environ.get('PORT'))
 )
+# Penyimpanan tab dashboard aktif per user_id (Single Active Tab)
+ACTIVE_DASHBOARD_TABS = {}
+ACTIVE_TABS_LOCK = threading.Lock()
 
+
+def set_active_dashboard_tab(user_id, tab_id):
+    if not user_id or not tab_id:
+        return
+    with ACTIVE_TABS_LOCK:
+        ACTIVE_DASHBOARD_TABS[int(user_id)] = str(tab_id)
+
+
+def get_active_dashboard_tab(user_id):
+    if not user_id:
+        return None
+    with ACTIVE_TABS_LOCK:
+        return ACTIVE_DASHBOARD_TABS.get(int(user_id))
+
+
+def clear_active_dashboard_tab(user_id):
+    if not user_id:
+        return
+    with ACTIVE_TABS_LOCK:
+        ACTIVE_DASHBOARD_TABS.pop(int(user_id), None)
 from flask import g
 
 @app.before_request
@@ -911,6 +934,64 @@ def superadmin_update_settings():
     )
     return jsonify({'ok': True})
 
+@app.route('/api/session/tab-ping', methods=['POST'])
+def session_tab_ping():
+    if 'user_id' not in session or not session.get('face_verified'):
+        return jsonify({'authenticated': False, 'active': False, 'reason': 'unauthenticated'}), 401
 
+    data = request.get_json(silent=True) or {}
+    tab_id = (data.get('tab_id') or '').strip()
+    if not tab_id:
+        return jsonify({'authenticated': True, 'active': False, 'reason': 'missing_tab_id'}), 400
+
+    user_id = int(session['user_id'])
+    current_active_tab = get_active_dashboard_tab(user_id)
+
+    # Jika belum ada tab aktif tercatat, jadikan tab ini sebagai tab aktif pertama
+    if not current_active_tab:
+        set_active_dashboard_tab(user_id, tab_id)
+        return jsonify({'authenticated': True, 'active': True})
+
+    if current_active_tab != tab_id:
+        return jsonify({
+            'authenticated': True,
+            'active': False,
+            'reason': 'taken_over',
+            'message': 'Sesi dashboard telah dibuka di tab lain. Tab ini dikunci agar hanya 1 sesi yang aktif.'
+        })
+
+    return jsonify({'authenticated': True, 'active': True})
+
+
+@app.route('/api/session/takeover', methods=['POST'])
+def session_takeover():
+    if 'user_id' not in session or not session.get('face_verified'):
+        return jsonify({'authenticated': False, 'active': False}), 401
+
+    data = request.get_json(silent=True) or {}
+    tab_id = (data.get('tab_id') or '').strip()
+    if not tab_id:
+        return jsonify({'active': False, 'message': 'Tab ID tidak valid.'}), 400
+
+    set_active_dashboard_tab(session['user_id'], tab_id)
+    log_security_event(
+        session.get('username'),
+        'SESSION_TAB_TAKEOVER',
+        'Mengambil alih sesi dashboard aktif ke tab baru'
+    )
+    return jsonify({'authenticated': True, 'active': True})
+@app.route('/logout')
+def logout():
+    clear_active_dashboard_tab(session.get('user_id'))
+    session.clear()
+    return redirect(url_for('index'))
+
+
+@app.route('/api/logout', methods=['POST'])
+def api_logout():
+    clear_active_dashboard_tab(session.get('user_id'))
+    session.clear()
+    return jsonify({'status': 'success'})
+    
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=8080)
