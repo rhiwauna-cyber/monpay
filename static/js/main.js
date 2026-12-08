@@ -323,7 +323,8 @@ document.addEventListener("DOMContentLoaded", () => {
         switchTab(tabName);
       }
     });
-    
+  });
+
   const logoutBtn = document.getElementById("logoutBtn");
   if (logoutBtn && typeof handleLogout === "function") {
     logoutBtn.addEventListener("click", handleLogout);
