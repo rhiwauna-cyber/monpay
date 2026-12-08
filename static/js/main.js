@@ -438,10 +438,9 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }, 3000);
   }
-
-  document.querySelectorAll(".menu-item[data-tab]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const tabName = btn.getAttribute("data-tab");
+document.querySelectorAll(".menu-item[data-tab]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const tabName = btn.getAttribute("data-tab");
       if (typeof switchTab === "function") {
         switchTab(tabName);
       }
