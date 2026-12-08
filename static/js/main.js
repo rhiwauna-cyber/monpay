@@ -8,6 +8,10 @@ let tabChannel = null;
 const TAB_STORAGE_KEY = "monpay_dashboard_tab_id";
 const TAB_CHANNEL_NAME = "monpay_single_active_tab_channel";
 
+function isDashboardActivePage() {
+  return Boolean(document.getElementById("history-rows"));
+}
+
 function getOrCreateDashboardTabId() {
   let tabId = sessionStorage.getItem(TAB_STORAGE_KEY);
   if (!tabId) {
@@ -21,7 +25,7 @@ function getOrCreateDashboardTabId() {
 }
 
 function applyDirectTabLock() {
-  if (isTabLockedByTakeover) return;
+  if (!isDashboardActivePage() || isTabLockedByTakeover) return;
   isTabLockedByTakeover = true;
 
   if (tabHeartbeatInterval) {
@@ -34,7 +38,9 @@ function applyDirectTabLock() {
 }
 
 function broadcastTabTakeover(activeTabId) {
-  if (typeof BroadcastChannel === "undefined") return;
+  if (typeof BroadcastChannel === "undefined" || !isDashboardActivePage()) {
+    return;
+  }
   if (!tabChannel) {
     tabChannel = new BroadcastChannel(TAB_CHANNEL_NAME);
   }
@@ -45,12 +51,15 @@ function broadcastTabTakeover(activeTabId) {
 }
 
 function initTabChannelListener() {
-  if (typeof BroadcastChannel === "undefined") return;
+  if (typeof BroadcastChannel === "undefined" || !isDashboardActivePage()) {
+    return;
+  }
   if (!tabChannel) {
     tabChannel = new BroadcastChannel(TAB_CHANNEL_NAME);
   }
 
   tabChannel.onmessage = (event) => {
+    if (!isDashboardActivePage() || isTabLockedByTakeover) return;
     const payload = event.data || {};
     if (payload.type !== "TAB_TAKEOVER") return;
 
@@ -62,8 +71,7 @@ function initTabChannelListener() {
 }
 
 async function syncSingleActiveTab(forceTakeover = false) {
-  const isDashboard = document.getElementById("history-rows");
-  if (!isDashboard) return;
+  if (!isDashboardActivePage() || isTabLockedByTakeover) return;
 
   const tabId = getOrCreateDashboardTabId();
   const endpoint = forceTakeover
@@ -78,14 +86,13 @@ async function syncSingleActiveTab(forceTakeover = false) {
     });
 
     if (res.status === 401) {
-      window.location.replace("/");
+      applyDirectTabLock();
       return;
     }
 
     const data = await res.json();
 
-    if (forceTakeover && res.ok) {
-      isTabLockedByTakeover = false;
+    if (forceTakeover && res.ok && data && data.active) {
       broadcastTabTakeover(tabId);
       return;
     }
@@ -368,9 +375,8 @@ function initTransactionForms() {
 
 document.addEventListener("DOMContentLoaded", () => {
   const loginForm = document.getElementById("loginForm");
-  const isDashboardPage = document.getElementById("history-rows");
 
-  if (isDashboardPage) {
+  if (isDashboardActivePage()) {
     initTabChannelListener();
     loadUserData();
     initTransactionForms();
@@ -380,7 +386,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!isTabLockedByTakeover) {
         syncSingleActiveTab(false);
       }
-    }, 2000);
+    }, 3000);
   }
 
   if (loginForm) {
@@ -436,7 +442,7 @@ window.addEventListener("click", resetIdleTimer);
 window.addEventListener("scroll", resetIdleTimer);
 
 document.addEventListener("visibilitychange", function () {
-  if (!document.hidden && !isTabLockedByTakeover) {
+  if (!document.hidden && !isTabLockedByTakeover && isDashboardActivePage()) {
     syncSingleActiveTab(false);
   }
 });
