@@ -248,6 +248,8 @@ def check_maintenance_mode():
         'process_face_id',
         'logout',
         'api_logout',
+        'session_tab_ping',
+        'session_takeover',
         'sso_callback',
         'superadmin_dashboard',
         'superadmin_unlock_user',
