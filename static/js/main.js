@@ -20,7 +20,7 @@ function getOrCreateDashboardTabId() {
   return tabId;
 }
 
-function applyDirectTabLock(message) {
+function applyDirectTabLock() {
   if (isTabLockedByTakeover) return;
   isTabLockedByTakeover = true;
 
@@ -29,30 +29,8 @@ function applyDirectTabLock(message) {
     tabHeartbeatInterval = null;
   }
 
-  document.body.classList.add("dashboard-tab-locked");
-
-  document
-    .querySelectorAll("button, input, select, textarea, fieldset")
-    .forEach((el) => {
-      el.setAttribute("disabled", "disabled");
-    });
-
-  document.querySelectorAll("form").forEach((form) => {
-    form.addEventListener(
-      "submit",
-      (e) => {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-      },
-      true,
-    );
-  });
-
-  const welcomeEl = document.getElementById("welcome-text");
-  if (welcomeEl) {
-    welcomeEl.textContent =
-      message || "Tab Terkunci — Sesi Aktif Berada di Tab Baru";
-  }
+  sessionStorage.removeItem(TAB_STORAGE_KEY);
+  window.location.replace("/");
 }
 
 function broadcastTabTakeover(activeTabId) {
@@ -78,7 +56,7 @@ function initTabChannelListener() {
 
     const myTabId = getOrCreateDashboardTabId();
     if (payload.activeTabId && payload.activeTabId !== myTabId) {
-      applyDirectTabLock("Tab Terkunci — Dashboard sedang dibuka di tab lain.");
+      applyDirectTabLock();
     }
   };
 }
@@ -100,7 +78,7 @@ async function syncSingleActiveTab(forceTakeover = false) {
     });
 
     if (res.status === 401) {
-      window.location.href = "/";
+      window.location.replace("/");
       return;
     }
 
@@ -108,13 +86,12 @@ async function syncSingleActiveTab(forceTakeover = false) {
 
     if (forceTakeover && res.ok) {
       isTabLockedByTakeover = false;
-      document.body.classList.remove("dashboard-tab-locked");
       broadcastTabTakeover(tabId);
       return;
     }
 
     if (data && data.active === false && data.reason === "taken_over") {
-      applyDirectTabLock(data.message);
+      applyDirectTabLock();
     }
   } catch (err) {
     console.error("Gagal sinkronisasi tab aktif:", err);
@@ -129,11 +106,11 @@ function triggerAutoLogout(reason) {
   })
     .then(() => {
       sessionStorage.removeItem(TAB_STORAGE_KEY);
-      window.location.href = "/";
+      window.location.replace("/");
     })
     .catch(() => {
       sessionStorage.removeItem(TAB_STORAGE_KEY);
-      window.location.href = "/";
+      window.location.replace("/");
     });
 }
 
@@ -298,7 +275,7 @@ async function handleLogout() {
     console.error("Error saat logout:", err);
   } finally {
     sessionStorage.removeItem(TAB_STORAGE_KEY);
-    window.location.href = "/";
+    window.location.replace("/");
   }
 }
 
