@@ -22,28 +22,28 @@
         </div>
 
         <nav class="menu">
-          <button class="menu-item active" onclick="switchTab('dashboard')">
+          <button type="button" class="menu-item active" data-tab="dashboard">
             <i>📊</i> Dashboard
           </button>
-          <button class="menu-item" onclick="switchTab('transfer')">
+          <button type="button" class="menu-item" data-tab="transfer">
             <i>💸</i> Transfer
           </button>
-          <button class="menu-item" onclick="switchTab('ewallet')">
+          <button type="button" class="menu-item" data-tab="ewallet">
             <i>📱</i> Top Up E-Wallet
           </button>
-          <button class="menu-item" onclick="switchTab('bills')">
+          <button type="button" class="menu-item" data-tab="bills">
             <i>⚡</i> Tagihan & Token
           </button>
-          <button class="menu-item" onclick="switchTab('qris')">
+          <button type="button" class="menu-item" data-tab="qris">
             <i>📷</i> QRIS Pay
           </button>
-          <button class="menu-item" onclick="switchTab('history')">
+          <button type="button" class="menu-item" data-tab="history">
             <i>📜</i> Riwayat Transaksi
           </button>
         </nav>
 
         <div class="sidebar-footer">
-          <button onclick="handleLogout()" class="btn-logout">
+          <button type="button" id="logoutBtn" class="btn-logout">
             Logout System
           </button>
         </div>
@@ -221,15 +221,7 @@
               <img
                 src="/static/images/Qris.svg"
                 alt="Qris Code"
-                style="
-                  width: 200px;
-                  height: 200px;
-                  margin: 15px auto;
-                  display: block;
-                  background: #ffffff;
-                  padding: 10px;
-                  border-radius: 12px;
-                "
+                class="qris-image"
               />
             </div>
             <form id="form-qris">
