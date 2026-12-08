@@ -24,27 +24,38 @@ app.config.update(
     SESSION_COOKIE_SECURE=bool(os.environ.get('RAILWAY_ENVIRONMENT') or os.environ.get('PORT'))
 )
 
+from flask import g
+
+@app.before_request
+def set_csp_nonce():
+    g.csp_nonce = secrets.token_urlsafe(16)
+
+@app.context_processor
+def inject_csp_nonce():
+    return {'csp_nonce': getattr(g, 'csp_nonce', '')}
 
 @app.after_request
 def apply_security_headers(response):
+    nonce = getattr(g, 'csp_nonce', '')
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['X-Frame-Options'] = 'SAMEORIGIN'
     response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
     if request.is_secure or os.environ.get('RAILWAY_ENVIRONMENT') or os.environ.get('PORT'):
         response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
     response.headers['Content-Security-Policy'] = (
-        "default-src 'self'; "
-        "script-src 'self' 'sha256-npv7z/5HaHhfb3lVGtggQ1PcXTXM6FTdiAmxAbyCGnU='; "
-        "style-src 'self' 'sha256-ZdHxw9ewtnxUb3mk6tBS+giIVUPE3pGM470keHPDF1E='; "
-        "img-src 'self' data: blob:; "
-        "font-src 'self' data:; "
-        "connect-src 'self'; "
-        "form-action 'self'; "
-        "object-src 'none'; "
-        "frame-ancestors 'self'; "
-        "base-uri 'self'"
+        f"default-src 'self'; "
+        f"script-src 'self' 'nonce-{nonce}'; "
+        f"style-src 'self' 'nonce-{nonce}'; "
+        f"img-src 'self' data: blob:; "
+        f"font-src 'self' data:; "
+        f"connect-src 'self'; "
+        f"form-action 'self'; "
+        f"object-src 'none'; "
+        f"frame-ancestors 'self'; "
+        f"base-uri 'self'"
     )
     return response
+
 # Konfigurasi Brevo Transactional Email API via Environment Variables Railway
 BREVO_API_KEY = os.environ.get('BREVO_API_KEY')
 SENDER_EMAIL = os.environ.get('SENDER_EMAIL', 'rhiwauna@gmail.com')
