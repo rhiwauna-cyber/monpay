@@ -39,6 +39,7 @@ def apply_security_headers(response):
         "img-src 'self' data: blob:; "
         "font-src 'self' data:; "
         "connect-src 'self'; "
+        "form-action 'self'; "
         "object-src 'none'; "
         "frame-ancestors 'self'; "
         "base-uri 'self'"
