@@ -35,7 +35,7 @@ def apply_security_headers(response):
     response.headers['Content-Security-Policy'] = (
         "default-src 'self'; "
         "script-src 'self' 'sha256-npv7z/5HaHhfb3lVGtggQ1PcXTXM6FTdiAmxAbyCGnU='; "
-        "style-src 'self'; "
+        "style-src 'self' 'sha256-ZdHxw9ewtnxUb3mk6tBS+giIVUPE3pGM470keHPDF1E='; "
         "img-src 'self' data: blob:; "
         "font-src 'self' data:; "
         "connect-src 'self'; "
