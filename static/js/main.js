@@ -24,7 +24,7 @@ function getOrCreateDashboardTabId() {
   return tabId;
 }
 
-function applyDirectTabLock() {
+function applyDirectTabLock(message) {
   if (!isDashboardActivePage() || isTabLockedByTakeover) return;
   isTabLockedByTakeover = true;
 
@@ -33,8 +33,30 @@ function applyDirectTabLock() {
     tabHeartbeatInterval = null;
   }
 
-  sessionStorage.removeItem(TAB_STORAGE_KEY);
-  window.location.replace("/");
+  document.body.classList.add("dashboard-tab-locked");
+
+  document
+    .querySelectorAll("button, input, select, textarea, fieldset")
+    .forEach((el) => {
+      el.setAttribute("disabled", "disabled");
+    });
+
+  document.querySelectorAll("form").forEach((form) => {
+    form.addEventListener(
+      "submit",
+      (e) => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      },
+      true,
+    );
+  });
+
+  const welcomeEl = document.getElementById("welcome-text");
+  if (welcomeEl) {
+    welcomeEl.textContent =
+      message || "Tab Terkunci — Sesi Aktif Berada di Tab Baru";
+  }
 }
 
 function broadcastTabTakeover(activeTabId) {
@@ -65,7 +87,7 @@ function initTabChannelListener() {
 
     const myTabId = getOrCreateDashboardTabId();
     if (payload.activeTabId && payload.activeTabId !== myTabId) {
-      applyDirectTabLock();
+      applyDirectTabLock("Tab Terkunci — Dashboard sedang dibuka di tab lain.");
     }
   };
 }
@@ -86,7 +108,6 @@ async function syncSingleActiveTab(forceTakeover = false) {
     });
 
     if (res.status === 401) {
-      applyDirectTabLock();
       return;
     }
 
@@ -98,7 +119,7 @@ async function syncSingleActiveTab(forceTakeover = false) {
     }
 
     if (data && data.active === false && data.reason === "taken_over") {
-      applyDirectTabLock();
+      applyDirectTabLock(data.message);
     }
   } catch (err) {
     console.error("Gagal sinkronisasi tab aktif:", err);
@@ -113,11 +134,11 @@ function triggerAutoLogout(reason) {
   })
     .then(() => {
       sessionStorage.removeItem(TAB_STORAGE_KEY);
-      window.location.replace("/");
+      window.location.href = "/";
     })
     .catch(() => {
       sessionStorage.removeItem(TAB_STORAGE_KEY);
-      window.location.replace("/");
+      window.location.href = "/";
     });
 }
 
@@ -128,7 +149,6 @@ function resetIdleTimer() {
   }, idleTimeoutDuration);
 }
 
-// === FETCH USER DATA & RENDER ===
 async function loadUserData() {
   try {
     const res = await fetch("/api/user-data");
@@ -155,7 +175,6 @@ async function loadUserData() {
   }
 }
 
-// RENDER TABEL RIWAYAT
 function renderTransactions(txs) {
   const tbody = document.getElementById("history-rows");
   if (!tbody) return;
@@ -208,7 +227,6 @@ function renderTransactions(txs) {
   if (inEl) inEl.innerText = `Rp ${totalIn.toLocaleString("id-ID")}`;
 }
 
-// RENDER MONITORING CHART
 function renderAnalyticsChart(txs) {
   const chartEl = document.getElementById("analyticsChart");
   if (!chartEl) return;
@@ -252,7 +270,6 @@ function renderAnalyticsChart(txs) {
   });
 }
 
-// SWITCH TAB NAVIGATION
 function switchTab(tabName, clickedBtn = null) {
   if (isTabLockedByTakeover) return;
 
@@ -271,7 +288,6 @@ function switchTab(tabName, clickedBtn = null) {
   }
 }
 
-// HANDLER LOGOUT
 async function handleLogout() {
   try {
     await fetch("/api/logout", {
@@ -282,11 +298,10 @@ async function handleLogout() {
     console.error("Error saat logout:", err);
   } finally {
     sessionStorage.removeItem(TAB_STORAGE_KEY);
-    window.location.replace("/");
+    window.location.href = "/";
   }
 }
 
-// HANDLER TRANSACTIONS
 async function sendTransaction(payload) {
   if (isTabLockedByTakeover) return;
   try {
@@ -306,7 +321,6 @@ async function sendTransaction(payload) {
   }
 }
 
-// INITIALIZE TRANSACTION FORMS SAFELY
 function initTransactionForms() {
   const formTf = document.getElementById("form-transfer");
   if (formTf) {
