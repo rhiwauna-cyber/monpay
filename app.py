@@ -34,7 +34,7 @@ def apply_security_headers(response):
         response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
     response.headers['Content-Security-Policy'] = (
         "default-src 'self'; "
-        "script-src 'self'; "
+        "script-src 'self' 'sha256-npv7z/5HaHhfb3lVGtggQ1PcXTXM6FTdiAmxAbyCGnU='; "
         "style-src 'self'; "
         "img-src 'self' data: blob:; "
         "font-src 'self' data:; "
