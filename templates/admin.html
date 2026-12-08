@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MonPay Ledger — Superadmin Dashboard</title>
- <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
 </head>
 <body class="admin-body">
   <div class="admin-shell">
@@ -176,6 +176,17 @@
                   {% else %}
                     <span class="admin-muted">Aman</span>
                   {% endif %}
+
+                  {% if u.role != 'superadmin' and not u.is_locked %}
+                    <button
+                      type="button"
+                      class="admin-btn admin-btn-sm admin-btn-danger btn-lock-user"
+                      data-user-id="{{ u.id }}"
+                      data-username="{{ u.username }}"
+                    >
+                      Nonaktifkan
+                    </button>
+                  {% endif %}
                 </td>
               </tr>
             {% endfor %}
@@ -185,37 +196,9 @@
     </section>
   </div>
 
-  <script src="{{ url_for('static', filename='admin_dashboard.js') }}"></script>
   <script>
-(function () {
-  const currentTabToken = "{{ admin_tab_token }}";
-  const myInstanceId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  const channel = ('BroadcastChannel' in window) ? new BroadcastChannel('monpay_superadmin_guard') : null;
-
-  function lockThisTab() {
-    document.body.innerHTML = '';
-    window.location.replace('/logout');
-  }
-
-  if (channel) {
-    channel.postMessage({ type: 'NEW_SUPERADMIN_TAB', sender: myInstanceId });
-    channel.onmessage = (event) => {
-      if (event.data && event.data.type === 'NEW_SUPERADMIN_TAB' && event.data.sender !== myInstanceId) {
-        lockThisTab();
-      }
-    };
-  }
-
-  fetch('/api/superadmin/tab-check', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ tab_token: currentTabToken })
-  }).then((res) => {
-    if (!res.ok) {
-      lockThisTab();
-    }
-  }).catch(() => {});
-})();
-</script>
+    window.ADMIN_TAB_TOKEN = "{{ admin_tab_token }}";
+  </script>
+  <script src="{{ url_for('static', filename='js/admin_dashboard.js') }}"></script>
 </body>
 </html>
