@@ -799,6 +799,42 @@ def superadmin_unlock_user(user_id):
     return jsonify({'ok': True})
 
 
+@app.route('/superadmin/users/<int:user_id>/lock', methods=['POST'])
+@superadmin_required
+def superadmin_lock_user(user_id):
+    if int(user_id) == int(session.get('user_id', 0)):
+        return jsonify({'ok': False, 'message': 'Tidak dapat mengunci akun Superadmin yang sedang aktif.'}), 400
+
+    conn = get_db_connection()
+    if not conn:
+        return jsonify({'ok': False, 'message': 'Koneksi database gagal.'}), 500
+
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute("SELECT username, role FROM users WHERE id = %s", (user_id,))
+    target = cursor.fetchone()
+    if not target:
+        cursor.close()
+        conn.close()
+        return jsonify({'ok': False, 'message': 'User tidak ditemukan.'}), 404
+
+    if target.get('role') == 'superadmin':
+        cursor.close()
+        conn.close()
+        return jsonify({'ok': False, 'message': 'Akun superadmin tidak boleh dikunci.'}), 400
+
+    cursor.execute("UPDATE users SET is_locked = 1 WHERE id = %s", (user_id,))
+    conn.commit()
+    cursor.close()
+    conn.close()
+
+    log_security_event(
+        session.get('username'),
+        'LOCK_USER',
+        f"Menonaktifkan/mengunci akun {target['username']}"
+    )
+    return jsonify({'ok': True})
+
+
 @app.route('/superadmin/settings', methods=['POST'])
 @superadmin_required
 def superadmin_update_settings():
@@ -817,9 +853,12 @@ def superadmin_update_settings():
     cursor = conn.cursor()
     cursor.execute(
         """
-        UPDATE system_settings
-        SET maintenance_mode = %s, maintenance_message = %s, allow_registration = %s
-        WHERE id = 1
+        INSERT INTO system_settings (id, maintenance_mode, maintenance_message, allow_registration)
+        VALUES (1, %s, %s, %s)
+        ON DUPLICATE KEY UPDATE
+            maintenance_mode = VALUES(maintenance_mode),
+            maintenance_message = VALUES(maintenance_message),
+            allow_registration = VALUES(allow_registration)
         """,
         (maintenance_mode, maintenance_message, allow_registration)
     )
