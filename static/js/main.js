@@ -278,9 +278,122 @@ function initTransactionForms() {
   }
 }
 
-// --- FITUR AUTO-LOCK / SESSION MANAGEMENT ---
+// --- FITUR SINGLE ACTIVE TAB & AUTO-LOCK ---
 let idleTimeoutDuration = 5 * 60 * 1000;
 let idleTimer;
+let tabHeartbeatInterval = null;
+let isTabLockedByTakeover = false;
+
+function getOrCreateDashboardTabId() {
+  const key = "monpay_dashboard_tab_id";
+  let tabId = sessionStorage.getItem(key);
+  if (!tabId) {
+    tabId =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `tab_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    sessionStorage.setItem(key, tabId);
+  }
+  return tabId;
+}
+
+function lockCurrentTabUI(message) {
+  if (isTabLockedByTakeover) return;
+  isTabLockedByTakeover = true;
+
+  if (tabHeartbeatInterval) {
+    clearInterval(tabHeartbeatInterval);
+    tabHeartbeatInterval = null;
+  }
+
+  // Nonaktifkan interaksi form/tombol di tab lama yang terkunci
+  document
+    .querySelectorAll("button, input, select, textarea, a")
+    .forEach((el) => {
+      if (el.id !== "btn-reclaim-tab" && el.id !== "btn-locked-login") {
+        el.setAttribute("disabled", "disabled");
+      }
+    });
+
+  const overlay = document.createElement("div");
+  overlay.id = "tab-takeover-lock-overlay";
+  overlay.className = "tab-lock-overlay";
+
+  const box = document.createElement("div");
+  box.className = "tab-lock-card";
+
+  const title = document.createElement("h2");
+  title.textContent = "Sesi Tab Terkunci";
+
+  const desc = document.createElement("p");
+  desc.textContent =
+    message ||
+    "Dashboard dibuka di tab baru. Hanya satu sesi tab yang boleh aktif.";
+
+  const actions = document.createElement("div");
+  actions.className = "tab-lock-actions";
+
+  const reclaimBtn = document.createElement("button");
+  reclaimBtn.type = "button";
+  reclaimBtn.id = "btn-reclaim-tab";
+  reclaimBtn.className = "btn-primary";
+  reclaimBtn.textContent = "Aktifkan di Tab Ini (Kunci Tab Lain)";
+  reclaimBtn.addEventListener("click", async () => {
+    const tabId = getOrCreateDashboardTabId();
+    const res = await fetch("/api/session/takeover", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tab_id: tabId }),
+    });
+    if (res.ok) {
+      window.location.reload();
+    }
+  });
+
+  const loginLink = document.createElement("a");
+  loginLink.href = "/";
+  loginLink.id = "btn-locked-login";
+  loginLink.className = "btn-secondary";
+  loginLink.textContent = "Kembali ke Login";
+
+  actions.appendChild(reclaimBtn);
+  actions.appendChild(loginLink);
+  box.appendChild(title);
+  box.appendChild(desc);
+  box.appendChild(actions);
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+}
+
+async function syncSingleActiveTab(forceTakeoverOnOpen = false) {
+  const isDashboard = document.getElementById("history-rows");
+  if (!isDashboard) return;
+
+  const tabId = getOrCreateDashboardTabId();
+  const endpoint = forceTakeoverOnOpen
+    ? "/api/session/takeover"
+    : "/api/session/tab-ping";
+
+  try {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tab_id: tabId }),
+    });
+
+    if (res.status === 401) {
+      window.location.href = "/";
+      return;
+    }
+
+    const data = await res.json();
+    if (data && data.active === false && data.reason === "taken_over") {
+      lockCurrentTabUI(data.message);
+    }
+  } catch (err) {
+    console.error("Gagal sinkronisasi tab aktif:", err);
+  }
+}
 
 function triggerAutoLogout(reason) {
   console.log("Sesi berakhir karena: " + reason);
@@ -309,13 +422,23 @@ window.addEventListener("click", resetIdleTimer);
 window.addEventListener("scroll", resetIdleTimer);
 
 document.addEventListener("visibilitychange", function () {
-  if (document.hidden) {
-    triggerAutoLogout("Aplikasi ditinggalkan atau laptop sleep");
+  if (!document.hidden && !isTabLockedByTakeover) {
+    syncSingleActiveTab(false);
   }
 });
 
 resetIdleTimer();
 document.addEventListener("DOMContentLoaded", () => {
+  // Saat halaman dashboard dibuka di tab baru, ambil alih sesi aktif untuk tab ini
+  if (document.getElementById("history-rows")) {
+    syncSingleActiveTab(true);
+    tabHeartbeatInterval = setInterval(() => {
+      if (!isTabLockedByTakeover) {
+        syncSingleActiveTab(false);
+      }
+    }, 3000);
+  }
+
   document.querySelectorAll(".menu-item[data-tab]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const tabName = btn.getAttribute("data-tab");
