@@ -1,3 +1,6 @@
+const adminShell = document.querySelector(".admin-shell");
+window.ADMIN_TAB_TOKEN = adminShell ? adminShell.dataset.adminTabToken || "" : "";
+
 (() => {
   const alertBox = document.getElementById("admin-alert");
   const settingsForm = document.getElementById("system-settings-form");
