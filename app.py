@@ -564,18 +564,6 @@ def verify_otp():
         return jsonify({'status': 'error', 'message': 'Kode OTP salah!'}), 400
 
 
-@app.route('/logout')
-def logout():
-    session.clear()
-    return redirect(url_for('index'))
-
-
-@app.route('/api/logout', methods=['POST'])
-def api_logout():
-    session.clear()
-    return jsonify({'status': 'success'})
-
-
 @app.route('/api/user-data', methods=['GET'])
 def get_user_data():
     if 'user_id' not in session or not session.get('face_verified'):
