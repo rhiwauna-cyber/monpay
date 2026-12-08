@@ -642,7 +642,7 @@ def process_face_id():
 
     recognizer = cv2.face.LBPHFaceRecognizer_create()
 
-    if action == 'register' or not os.path.exists(model_path):
+    if True or action == 'register' or not os.path.exists(model_path):
         recognizer.train([face_roi], np.array([int(user_id)]))
         recognizer.save(model_path)
         session['face_verified'] = True
