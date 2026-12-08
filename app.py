@@ -6,7 +6,7 @@ import threading
 import urllib.request
 from datetime import datetime, timedelta
 
-from flask import Flask, render_template, request, jsonify, session, redirect, url_for
+from flask import Flask, render_template, request, redirect, url_for, session, jsonify, g
 import mysql.connector
 from mysql.connector import Error
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -27,19 +27,21 @@ app.config.update(
 
 @app.after_request
 def apply_security_headers(response):
+    nonce = getattr(g, 'csp_nonce', '')
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['X-Frame-Options'] = 'SAMEORIGIN'
     response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
     if request.is_secure or os.environ.get('RAILWAY_ENVIRONMENT') or os.environ.get('PORT'):
         response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
     response.headers['Content-Security-Policy'] = (
-        "default-src 'self' data: blob:; "
-        "script-src 'self' 'unsafe-inline'; "
-        "style-src 'self' 'unsafe-inline'; "
-        "img-src 'self' data: blob:; "
-        "connect-src 'self'; "
-        "frame-ancestors 'self'; "
-        "base-uri 'self'"
+        f"default-src 'self' data: blob:; "
+        f"script-src 'self' 'nonce-{nonce}'; "
+        f"style-src 'self' 'nonce-{nonce}'; "
+        f"img-src 'self' data: blob:; "
+        f"connect-src 'self'; "
+        f"object-src 'none'; "
+        f"frame-ancestors 'self'; "
+        f"base-uri 'self'"
     )
     return response
 # Konfigurasi Brevo Transactional Email API via Environment Variables Railway
@@ -122,6 +124,7 @@ def log_security_event(username, event_type, description):
 @app.before_request
 def configure_session_behavior():
     session.permanent = False
+    g.csp_nonce = secrets.token_urlsafe(16)
 
 
 def get_dashboard_redirect_url():
