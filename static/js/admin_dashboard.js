@@ -8,6 +8,40 @@
     alertBox.className = `admin-alert ${type === "error" ? "is-error" : "is-success"} admin-fade-in`;
   }
 
+  // 1. Kunci akses jika URL Superadmin disalin & dibuka di tab baru
+  async function verifySuperadminTab() {
+    const tabKey = "monpay_superadmin_tab_active";
+    const token = window.ADMIN_TAB_TOKEN || "";
+
+    // Jika tab ini baru dibuka (bukan tab asli sesi login)
+    if (!sessionStorage.getItem(tabKey) && !token) {
+      window.location.replace("/");
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/superadmin/tab-check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tab_token: token }),
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.valid) {
+        await fetch("/api/superadmin/lock-session", { method: "POST" });
+        window.location.replace("/");
+        return;
+      }
+
+      sessionStorage.setItem(tabKey, "1");
+    } catch (err) {
+      window.location.replace("/");
+    }
+  }
+
+  verifySuperadminTab();
+
+  // 2. Tombol Buka Blokir (Unlock) User
   document.querySelectorAll(".btn-unlock-user").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const userId = btn.dataset.userId;
@@ -39,6 +73,36 @@
     });
   });
 
+  // 3. Tombol Nonaktifkan / Kunci (Lock) User
+  document.querySelectorAll(".btn-lock-user").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const userId = btn.dataset.userId;
+      const username = btn.dataset.username;
+      btn.disabled = true;
+
+      try {
+        const res = await fetch(`/superadmin/users/${userId}/lock`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+        });
+        const data = await res.json();
+
+        if (!res.ok || !data.ok) {
+          showAlert(data.message || "Gagal menonaktifkan user.", "error");
+          btn.disabled = false;
+          return;
+        }
+
+        showAlert(`Akun ${username} berhasil dinonaktifkan (dikunci).`, "success");
+        setTimeout(() => window.location.reload(), 650);
+      } catch (err) {
+        showAlert("Terjadi kesalahan jaringan saat menonaktifkan user.", "error");
+        btn.disabled = false;
+      }
+    });
+  });
+
+  // 4. Form Pengaturan Sistem & Maintenance Mode
   if (settingsForm) {
     settingsForm.addEventListener("submit", async (e) => {
       e.preventDefault();
