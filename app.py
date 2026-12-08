@@ -43,16 +43,16 @@ def apply_security_headers(response):
     if request.is_secure or os.environ.get('RAILWAY_ENVIRONMENT') or os.environ.get('PORT'):
         response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
     response.headers['Content-Security-Policy'] = (
-        f"default-src 'self'; "
-        f"script-src 'self' 'nonce-{nonce}'; "
-        f"style-src 'self' 'nonce-{nonce}'; "
-        f"img-src 'self' data: blob:; "
-        f"font-src 'self' data:; "
-        f"connect-src 'self'; "
-        f"form-action 'self'; "
-        f"object-src 'none'; "
-        f"frame-ancestors 'self'; "
-        f"base-uri 'self'"
+        "default-src 'self'; "
+        "script-src 'self'; "
+        "style-src 'self'; "
+        "img-src 'self' data: blob:; "
+        "font-src 'self' data:; "
+        "connect-src 'self'; "
+        "form-action 'self'; "
+        "object-src 'none'; "
+        "frame-ancestors 'self'; "
+        "base-uri 'self'"
     )
     return response
 
