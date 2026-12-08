@@ -658,7 +658,7 @@ def process_face_id():
 
     print(f"[DEBUG FACE ID] User: {user_id} | Confidence Score: {confidence}")
 
-    if confidence < 70:
+    if confidence < 85:
         session['face_verified'] = True
         log_security_event(session.get('username'), 'LOGIN_SUCCESS', f'Login penuh berhasil via OTP & Face ID (role={session.get("role", "user")})')
         return jsonify({
