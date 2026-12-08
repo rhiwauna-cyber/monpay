@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
 </head>
 <body class="admin-body">
-  <div class="admin-shell">
+  <div class="admin-shell" data-admin-tab-token="{{ admin_tab_token }}">
     <!-- Topbar -->
     <header class="admin-topbar admin-fade-in">
       <div>
@@ -195,10 +195,6 @@
       </div>
     </section>
   </div>
-
-  <script>
-    window.ADMIN_TAB_TOKEN = "{{ admin_tab_token }}";
-  </script>
   <script src="{{ url_for('static', filename='js/admin_dashboard.js') }}"></script>
 </body>
 </html>
