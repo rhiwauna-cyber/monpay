@@ -23,6 +23,7 @@ app.config.update(
     SESSION_COOKIE_SAMESITE='Lax',
     SESSION_COOKIE_SECURE=bool(os.environ.get('RAILWAY_ENVIRONMENT') or os.environ.get('PORT'))
 )
+
 # Penyimpanan tab dashboard aktif per user_id (Single Active Tab)
 ACTIVE_DASHBOARD_TABS = {}
 ACTIVE_TABS_LOCK = threading.Lock()
@@ -47,15 +48,17 @@ def clear_active_dashboard_tab(user_id):
         return
     with ACTIVE_TABS_LOCK:
         ACTIVE_DASHBOARD_TABS.pop(int(user_id), None)
-from flask import g
+
 
 @app.before_request
 def set_csp_nonce():
     g.csp_nonce = secrets.token_urlsafe(16)
 
+
 @app.context_processor
 def inject_csp_nonce():
     return {'csp_nonce': getattr(g, 'csp_nonce', '')}
+
 
 @app.after_request
 def apply_security_headers(response):
@@ -78,6 +81,7 @@ def apply_security_headers(response):
         "base-uri 'self'"
     )
     return response
+
 
 # Konfigurasi Brevo Transactional Email API via Environment Variables Railway
 BREVO_API_KEY = os.environ.get('BREVO_API_KEY')
@@ -162,6 +166,62 @@ def configure_session_behavior():
     g.csp_nonce = secrets.token_urlsafe(16)
 
 
+@app.before_request
+def check_maintenance_mode():
+    exempt_endpoints = {
+        'static',
+        'configure_session_behavior',
+        'set_csp_nonce',
+        'maintenance_page',
+        'index',
+        'face_id_page',
+        'login',
+        'verify_otp',
+        'api_send_otp',
+        'process_face_id',
+        'logout',
+        'api_logout',
+        'session_tab_ping',
+        'session_takeover',
+        'sso_callback',
+        'superadmin_dashboard',
+        'superadmin_unlock_user',
+        'superadmin_update_settings'
+    }
+    if request.endpoint in exempt_endpoints or request.endpoint is None:
+        return None
+    if session.get('role') == 'superadmin':
+        return None
+
+    conn = get_db_connection()
+    if not conn:
+        return None
+
+    cursor = conn.cursor(dictionary=True)
+    settings = get_system_settings(cursor)
+    cursor.close()
+    conn.close()
+
+    if settings['maintenance_mode']:
+        if request.path.startswith('/api/') or request.is_json:
+            return jsonify({'status': 'error', 'message': settings['maintenance_message']}), 503
+        return render_template('maintenance.html', message=settings['maintenance_message']), 503
+    return None
+
+
+@app.route('/maintenance')
+def maintenance_page():
+    conn = get_db_connection()
+    message = 'Sistem sedang dalam pemeliharaan. Silakan coba beberapa saat lagi.'
+    if conn:
+        cursor = conn.cursor(dictionary=True)
+        settings = get_system_settings(cursor)
+        message = settings['maintenance_message']
+        cursor.close()
+        conn.close()
+    return render_template('maintenance.html', message=message)
+
+
 def get_dashboard_redirect_url():
     return url_for('index')
 
@@ -233,60 +293,6 @@ def superadmin_tab_check():
 def superadmin_lock_session():
     session.clear()
     return jsonify({'status': 'locked'})
-
-@app.before_request
-def check_maintenance_mode():
-    exempt_endpoints = {
-        'static',
-        'configure_session_behavior',
-        'maintenance_page',
-        'index',
-        'face_id_page',
-        'login',
-        'verify_otp',
-        'api_send_otp',
-        'process_face_id',
-        'logout',
-        'api_logout',
-        'session_tab_ping',
-        'session_takeover',
-        'sso_callback',
-        'superadmin_dashboard',
-        'superadmin_unlock_user',
-        'superadmin_update_settings'
-    }
-    if request.endpoint in exempt_endpoints or request.endpoint is None:
-        return None
-    if session.get('role') == 'superadmin':
-        return None
-
-    conn = get_db_connection()
-    if not conn:
-        return None
-
-    cursor = conn.cursor(dictionary=True)
-    settings = get_system_settings(cursor)
-    cursor.close()
-    conn.close()
-
-    if settings['maintenance_mode']:
-        if request.path.startswith('/api/') or request.is_json:
-            return jsonify({'status': 'error', 'message': settings['maintenance_message']}), 503
-        return render_template('maintenance.html', message=settings['maintenance_message']), 503
-    return None
-
-
-@app.route('/maintenance')
-def maintenance_page():
-    conn = get_db_connection()
-    message = 'Sistem sedang dalam pemeliharaan. Silakan coba beberapa saat lagi.'
-    if conn:
-        cursor = conn.cursor(dictionary=True)
-        settings = get_system_settings(cursor)
-        message = settings['maintenance_message']
-        cursor.close()
-        conn.close()
-    return render_template('maintenance.html', message=message)
 
 
 def send_otp_brevo_sync(receiver_email, otp, full_name='User'):
@@ -444,6 +450,7 @@ def login():
             log_security_event(user['username'], 'LOGIN_FAILED', f'Password salah (percobaan ke-{attempts})')
             return jsonify({'status': 'error', 'message': f'Password salah! Sisa kesempatan {sisa} kali.'}), 401
 
+
 @app.route('/register')
 def register_page():
     if 'user_id' in session and session.get('face_verified'):
@@ -523,6 +530,8 @@ def api_register():
         'status': 'success',
         'message': 'Registrasi berhasil! Silakan login menggunakan akun baru Anda.'
     })
+
+
 # RUTE VERIFIKASI OTP (TAHAP 2)
 @app.route('/api/verify-otp', methods=['POST'])
 def verify_otp():
@@ -924,6 +933,7 @@ def superadmin_update_settings():
     )
     return jsonify({'ok': True})
 
+
 @app.route('/api/session/tab-ping', methods=['POST'])
 def session_tab_ping():
     if 'user_id' not in session or not session.get('face_verified'):
@@ -970,6 +980,8 @@ def session_takeover():
         'Mengambil alih sesi dashboard aktif ke tab baru'
     )
     return jsonify({'authenticated': True, 'active': True})
+
+
 @app.route('/logout')
 def logout():
     clear_active_dashboard_tab(session.get('user_id'))
@@ -982,6 +994,7 @@ def api_logout():
     clear_active_dashboard_tab(session.get('user_id'))
     session.clear()
     return jsonify({'status': 'success'})
-    
+
+
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=8080)
