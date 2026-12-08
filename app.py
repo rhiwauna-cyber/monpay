@@ -18,7 +18,28 @@ import secrets
 
 app = Flask(__name__, template_folder='templates', static_folder='static')
 app.secret_key = 'monpay_super_secret_key_yang_sangat_aman_dan_panjang'
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE='Lax',
+    SESSION_COOKIE_SECURE=bool(os.environ.get('RAILWAY_ENVIRONMENT') or os.environ.get('PORT'))
+)
 
+
+@app.after_request
+def apply_security_headers(response):
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['X-Frame-Options'] = 'SAMEORIGIN'
+    response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+    if request.is_secure or os.environ.get('RAILWAY_ENVIRONMENT') or os.environ.get('PORT'):
+        response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
+    response.headers['Content-Security-Policy'] = (
+        "default-src 'self' https: data: blob:; "
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; "
+        "style-src 'self' 'unsafe-inline' https:; "
+        "img-src 'self' data: blob: https:; "
+        "connect-src 'self' https:;"
+    )
+    return response
 # Konfigurasi Brevo Transactional Email API via Environment Variables Railway
 BREVO_API_KEY = os.environ.get('BREVO_API_KEY')
 SENDER_EMAIL = os.environ.get('SENDER_EMAIL', 'rhiwauna@gmail.com')
