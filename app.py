@@ -27,21 +27,19 @@ app.config.update(
 
 @app.after_request
 def apply_security_headers(response):
-    nonce = getattr(g, 'csp_nonce', '')
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['X-Frame-Options'] = 'SAMEORIGIN'
     response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
     if request.is_secure or os.environ.get('RAILWAY_ENVIRONMENT') or os.environ.get('PORT'):
         response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
     response.headers['Content-Security-Policy'] = (
-        f"default-src 'self' data: blob:; "
-        f"script-src 'self' 'nonce-{nonce}'; "
-        f"style-src 'self' 'nonce-{nonce}'; "
-        f"img-src 'self' data: blob:; "
-        f"connect-src 'self'; "
-        f"object-src 'none'; "
-        f"frame-ancestors 'self'; "
-        f"base-uri 'self'"
+        "default-src 'self' data: blob:; "
+        "script-src 'self' 'unsafe-inline'; "
+        "style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data: blob:; "
+        "connect-src 'self'; "
+        "frame-ancestors 'self'; "
+        "base-uri 'self'"
     )
     return response
 # Konfigurasi Brevo Transactional Email API via Environment Variables Railway
