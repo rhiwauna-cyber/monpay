@@ -315,3 +315,17 @@ document.addEventListener("visibilitychange", function () {
 });
 
 resetIdleTimer();
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll(".menu-item[data-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tabName = btn.getAttribute("data-tab");
+      if (typeof switchTab === "function") {
+        switchTab(tabName);
+      }
+    });
+    
+  const logoutBtn = document.getElementById("logoutBtn");
+  if (logoutBtn && typeof handleLogout === "function") {
+    logoutBtn.addEventListener("click", handleLogout);
+  }
+});
