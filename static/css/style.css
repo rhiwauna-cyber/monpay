@@ -1397,6 +1397,16 @@ body {
     margin-left: 0;
     padding: 22px 16px;
   }
+  
+  .qris-image {
+  width: 200px;
+  height: 200px;
+  margin: 15px auto;
+  display: block;
+  background: #ffffff;
+  padding: 10px;
+  border-radius: 12px;
+}
 
   .cards-grid {
     grid-template-columns: 1fr;
