@@ -984,7 +984,12 @@ def session_takeover():
     )
     return jsonify({'authenticated': True, 'active': True})
 
-
+@app.route('/api/session/lock-tab', methods=['POST'])
+def session_lock_tab():
+    clear_active_dashboard_tab(session.get('user_id'))
+    session.clear()
+    return jsonify({'status': 'locked'})
+    
 @app.route('/logout')
 def logout():
     clear_active_dashboard_tab(session.get('user_id'))
