@@ -24,30 +24,97 @@ app.config.update(
     SESSION_COOKIE_SECURE=bool(os.environ.get('RAILWAY_ENVIRONMENT') or os.environ.get('PORT'))
 )
 
-# Penyimpanan tab dashboard aktif per user_id (Single Active Tab)
-ACTIVE_DASHBOARD_TABS = {}
+# Penyimpanan tab dashboard aktif per user_id di MySQL (Single Active Tab lintas worker)
+ACTIVE_TABS_TABLE_READY = False
 ACTIVE_TABS_LOCK = threading.Lock()
+
+
+def ensure_active_tabs_table(cursor):
+    global ACTIVE_TABS_TABLE_READY
+    if ACTIVE_TABS_TABLE_READY:
+        return
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS active_dashboard_tabs (
+            user_id INT PRIMARY KEY,
+            tab_id VARCHAR(128) NOT NULL,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        )
+        """
+    )
+    ACTIVE_TABS_TABLE_READY = True
 
 
 def set_active_dashboard_tab(user_id, tab_id):
     if not user_id or not tab_id:
         return
-    with ACTIVE_TABS_LOCK:
-        ACTIVE_DASHBOARD_TABS[int(user_id)] = str(tab_id)
+    conn = get_db_connection()
+    if not conn:
+        return
+    try:
+        with ACTIVE_TABS_LOCK:
+            cursor = conn.cursor()
+            ensure_active_tabs_table(cursor)
+            cursor.execute(
+                """
+                INSERT INTO active_dashboard_tabs (user_id, tab_id)
+                VALUES (%s, %s)
+                ON DUPLICATE KEY UPDATE tab_id = VALUES(tab_id)
+                """,
+                (int(user_id), str(tab_id))
+            )
+            conn.commit()
+            cursor.close()
+    except Error as e:
+        print(f"Error menyimpan active_dashboard_tabs: {e}")
+    finally:
+        conn.close()
 
 
 def get_active_dashboard_tab(user_id):
     if not user_id:
         return None
-    with ACTIVE_TABS_LOCK:
-        return ACTIVE_DASHBOARD_TABS.get(int(user_id))
+    conn = get_db_connection()
+    if not conn:
+        return None
+    try:
+        with ACTIVE_TABS_LOCK:
+            cursor = conn.cursor(dictionary=True)
+            ensure_active_tabs_table(cursor)
+            cursor.execute(
+                "SELECT tab_id FROM active_dashboard_tabs WHERE user_id = %s LIMIT 1",
+                (int(user_id),)
+            )
+            row = cursor.fetchone()
+            cursor.close()
+            return row['tab_id'] if row else None
+    except Error as e:
+        print(f"Error membaca active_dashboard_tabs: {e}")
+        return None
+    finally:
+        conn.close()
 
 
 def clear_active_dashboard_tab(user_id):
     if not user_id:
         return
-    with ACTIVE_TABS_LOCK:
-        ACTIVE_DASHBOARD_TABS.pop(int(user_id), None)
+    conn = get_db_connection()
+    if not conn:
+        return
+    try:
+        with ACTIVE_TABS_LOCK:
+            cursor = conn.cursor()
+            ensure_active_tabs_table(cursor)
+            cursor.execute(
+                "DELETE FROM active_dashboard_tabs WHERE user_id = %s",
+                (int(user_id),)
+            )
+            conn.commit()
+            cursor.close()
+    except Error as e:
+        print(f"Error menghapus active_dashboard_tabs: {e}")
+    finally:
+        conn.close()
 
 
 @app.before_request
@@ -102,11 +169,11 @@ SSO_SECRET_KEY = os.environ.get('SSO_SECRET_KEY', 'SSO_KELOMPOK_7_KUNCI_RAHASIA_
 def get_db_connection():
     try:
         connection = mysql.connector.connect(
-            host='shuttle.proxy.rlwy.net',
+            host=os.environ.get('MYSQLHOST', 'shuttle.proxy.rlwy.net'),
             user=os.environ.get('MYSQLUSER', 'root'),
-            password=os.environ.get('MYSQLPASSWORD'),
-            database=os.environ.get('MYSQLDATABASE', 'monpay_db'),
-            port=38481,
+            password=os.environ.get('MYSQLPASSWORD') or os.environ.get('MYSQL_ROOT_PASSWORD', ''),
+            database=os.environ.get('MYSQLDATABASE') or os.environ.get('MYSQL_DATABASE', 'monpay_db'),
+            port=int(os.environ.get('MYSQLPORT', 38481)),
             ssl_disabled=True,
             connection_timeout=5
         )
@@ -183,6 +250,7 @@ def check_maintenance_mode():
         'api_logout',
         'session_tab_ping',
         'session_takeover',
+        'session_lock_tab',
         'sso_callback',
         'superadmin_dashboard',
         'superadmin_unlock_user',
@@ -984,12 +1052,14 @@ def session_takeover():
     )
     return jsonify({'authenticated': True, 'active': True})
 
+
 @app.route('/api/session/lock-tab', methods=['POST'])
 def session_lock_tab():
     clear_active_dashboard_tab(session.get('user_id'))
     session.clear()
     return jsonify({'status': 'locked'})
-    
+
+
 @app.route('/logout')
 def logout():
     clear_active_dashboard_tab(session.get('user_id'))
