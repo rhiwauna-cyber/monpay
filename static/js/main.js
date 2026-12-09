@@ -24,8 +24,8 @@ function getOrCreateDashboardTabId() {
   return tabId;
 }
 
-function lockOldTabToLogin() {
-  if (isTabLockedByTakeover) return;
+function applyDirectTabLock(message) {
+  if (!isDashboardActivePage() || isTabLockedByTakeover) return;
   isTabLockedByTakeover = true;
 
   if (tabHeartbeatInterval) {
@@ -33,15 +33,36 @@ function lockOldTabToLogin() {
     tabHeartbeatInterval = null;
   }
 
-  sessionStorage.removeItem(TAB_STORAGE_KEY);
+  document.body.classList.add("dashboard-tab-locked");
 
-  if (window.location.pathname !== "/") {
-    window.location.href = "/";
+  document
+    .querySelectorAll("button, input, select, textarea, fieldset")
+    .forEach((el) => {
+      el.setAttribute("disabled", "disabled");
+    });
+
+  document.querySelectorAll("form").forEach((form) => {
+    form.addEventListener(
+      "submit",
+      (e) => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      },
+      true,
+    );
+  });
+
+  const welcomeEl = document.getElementById("welcome-text");
+  if (welcomeEl) {
+    welcomeEl.textContent =
+      message || "Tab Terkunci — Sesi Aktif Berada di Tab Baru";
   }
 }
 
 function broadcastTabTakeover(activeTabId) {
-  if (typeof BroadcastChannel === "undefined") return;
+  if (typeof BroadcastChannel === "undefined" || !isDashboardActivePage()) {
+    return;
+  }
   if (!tabChannel) {
     tabChannel = new BroadcastChannel(TAB_CHANNEL_NAME);
   }
@@ -52,7 +73,9 @@ function broadcastTabTakeover(activeTabId) {
 }
 
 function initTabChannelListener() {
-  if (typeof BroadcastChannel === "undefined") return;
+  if (typeof BroadcastChannel === "undefined" || !isDashboardActivePage()) {
+    return;
+  }
   if (!tabChannel) {
     tabChannel = new BroadcastChannel(TAB_CHANNEL_NAME);
   }
@@ -64,7 +87,7 @@ function initTabChannelListener() {
 
     const myTabId = getOrCreateDashboardTabId();
     if (payload.activeTabId && payload.activeTabId !== myTabId) {
-      lockOldTabToLogin();
+      applyDirectTabLock("Tab Terkunci — Sesi Aktif Berada di Tab Baru");
     }
   };
 }
@@ -96,7 +119,7 @@ async function syncSingleActiveTab(forceTakeover = false) {
     }
 
     if (data && data.active === false && data.reason === "taken_over") {
-      lockOldTabToLogin();
+      applyDirectTabLock(data.message);
     }
   } catch (err) {
     console.error("Gagal sinkronisasi tab aktif:", err);
