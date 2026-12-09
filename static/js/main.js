@@ -38,10 +38,7 @@ function redirectOldTabToLogin() {
   }
 
   sessionStorage.removeItem(TAB_STORAGE_KEY);
-
-  if (window.location.pathname !== "/") {
-    window.location.href = "/";
-  }
+  window.location.href = "/";
 }
 
 function broadcastTabTakeover(activeTabId) {
