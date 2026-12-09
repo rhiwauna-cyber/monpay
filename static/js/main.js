@@ -24,7 +24,7 @@ function getOrCreateDashboardTabId() {
   return tabId;
 }
 
-function applyDirectTabLock(message) {
+function redirectOldTabToLogin() {
   if (!isDashboardActivePage() || isTabLockedByTakeover) return;
   isTabLockedByTakeover = true;
 
@@ -33,29 +33,14 @@ function applyDirectTabLock(message) {
     tabHeartbeatInterval = null;
   }
 
-  document.body.classList.add("dashboard-tab-locked");
+  if (tabChannel) {
+    tabChannel.onmessage = null;
+  }
 
-  document
-    .querySelectorAll("button, input, select, textarea, fieldset")
-    .forEach((el) => {
-      el.setAttribute("disabled", "disabled");
-    });
+  sessionStorage.removeItem(TAB_STORAGE_KEY);
 
-  document.querySelectorAll("form").forEach((form) => {
-    form.addEventListener(
-      "submit",
-      (e) => {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-      },
-      true,
-    );
-  });
-
-  const welcomeEl = document.getElementById("welcome-text");
-  if (welcomeEl) {
-    welcomeEl.textContent =
-      message || "Tab Terkunci — Sesi Aktif Berada di Tab Baru";
+  if (window.location.pathname !== "/") {
+    window.location.href = "/";
   }
 }
 
@@ -80,14 +65,15 @@ function initTabChannelListener() {
     tabChannel = new BroadcastChannel(TAB_CHANNEL_NAME);
   }
 
+  const myTabId = getOrCreateDashboardTabId();
+
   tabChannel.onmessage = (event) => {
     if (!isDashboardActivePage() || isTabLockedByTakeover) return;
     const payload = event.data || {};
     if (payload.type !== "TAB_TAKEOVER") return;
 
-    const myTabId = getOrCreateDashboardTabId();
     if (payload.activeTabId && payload.activeTabId !== myTabId) {
-      applyDirectTabLock("Tab Terkunci — Sesi Aktif Berada di Tab Baru");
+      redirectOldTabToLogin();
     }
   };
 }
@@ -118,8 +104,8 @@ async function syncSingleActiveTab(forceTakeover = false) {
       return;
     }
 
-    if (data && data.active === false && data.reason === "taken_over") {
-      applyDirectTabLock(data.message);
+    if (!forceTakeover && data && data.active === false && data.reason === "taken_over") {
+      redirectOldTabToLogin();
     }
   } catch (err) {
     console.error("Gagal sinkronisasi tab aktif:", err);
@@ -464,7 +450,7 @@ window.addEventListener("scroll", resetIdleTimer);
 
 document.addEventListener("visibilitychange", function () {
   if (!document.hidden && !isTabLockedByTakeover && isDashboardActivePage()) {
-    syncSingleActiveTab(true);
+    syncSingleActiveTab(false);
   }
 });
 
