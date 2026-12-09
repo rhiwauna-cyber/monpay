@@ -441,7 +441,7 @@ window.addEventListener("scroll", resetIdleTimer);
 
 document.addEventListener("visibilitychange", function () {
   if (!document.hidden && !isTabLockedByTakeover && isDashboardActivePage()) {
-    syncSingleActiveTab(false);
+    syncSingleActiveTab(true);
   }
 });
 
