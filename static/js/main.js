@@ -24,9 +24,14 @@ function getOrCreateDashboardTabId() {
   return tabId;
 }
 
-function redirectOldTabToLogin() {
-  if (!isDashboardActivePage() || isTabLockedByTakeover) return;
+let isRedirectingToLogin = false;
+
+async function redirectOldTabToLogin() {
+  if (!isDashboardActivePage() || isTabLockedByTakeover || isRedirectingToLogin) {
+    return;
+  }
   isTabLockedByTakeover = true;
+  isRedirectingToLogin = true;
 
   if (tabHeartbeatInterval) {
     clearInterval(tabHeartbeatInterval);
@@ -38,7 +43,17 @@ function redirectOldTabToLogin() {
   }
 
   sessionStorage.removeItem(TAB_STORAGE_KEY);
-  window.location.href = "/";
+
+  try {
+    await fetch("/api/session/lock-tab", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+    });
+  } catch (err) {
+    console.error("Gagal mengunci sesi tab lama:", err);
+  } finally {
+    window.location.href = "/";
+  }
 }
 
 function broadcastTabTakeover(activeTabId) {
