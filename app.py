@@ -705,6 +705,7 @@ def process_face_id():
     if action == 'register' or not os.path.exists(model_path):
         recognizer.train([face_roi], np.array([int(user_id)]))
         recognizer.save(model_path)
+        clear_active_dashboard_tab(session.get('user_id'))
         session['face_verified'] = True
         log_security_event(session.get('username'), 'FACE_ID_REGISTER', 'Mendaftarkan data biometrik Face ID')
         return jsonify({
@@ -719,6 +720,7 @@ def process_face_id():
     print(f"[DEBUG FACE ID] User: {user_id} | Confidence Score: {confidence}")
 
     if confidence < 85:
+        clear_active_dashboard_tab(session.get('user_id'))
         session['face_verified'] = True
         log_security_event(session.get('username'), 'LOGIN_SUCCESS', f'Login penuh berhasil via OTP & Face ID (role={session.get("role", "user")})')
         return jsonify({
@@ -812,7 +814,9 @@ def sso_callback():
             conn.close()
 
     session.clear()
-    session['user_id'] = matched_user['id'] if matched_user else payload.get('userId')
+    matched_user_id = matched_user['id'] if matched_user else payload.get('userId')
+    clear_active_dashboard_tab(matched_user_id)
+    session['user_id'] = matched_user_id
     session['username'] = matched_user['username'] if matched_user else (payload.get('username') or payload.get('displayName'))
     session['role'] = (matched_user.get('role') if matched_user else None) or 'user'
     session['face_verified'] = True
@@ -947,7 +951,6 @@ def session_tab_ping():
     user_id = int(session['user_id'])
     current_active_tab = get_active_dashboard_tab(user_id)
 
-    # Jika belum ada tab aktif tercatat, jadikan tab ini sebagai tab aktif pertama
     if not current_active_tab:
         set_active_dashboard_tab(user_id, tab_id)
         return jsonify({'authenticated': True, 'active': True})
@@ -957,7 +960,7 @@ def session_tab_ping():
             'authenticated': True,
             'active': False,
             'reason': 'taken_over',
-            'message': 'Sesi dashboard telah dibuka di tab lain. Tab ini dikunci agar hanya 1 sesi yang aktif.'
+            'message': 'Tab Terkunci — Sesi Aktif Berada di Tab Baru'
         })
 
     return jsonify({'authenticated': True, 'active': True})
